@@ -171,7 +171,7 @@ export function AiAnalysisView({
         )}
 
         <div className="mt-4 flex flex-wrap items-center gap-4">
-          <div ref={widgetContainerRef} className="min-h-[65px]" />
+          <div ref={widgetContainerRef} className="min-h-[65px] max-w-full overflow-x-auto" />
           <button
             type="button"
             disabled={running || !turnstileToken}

@@ -634,7 +634,7 @@ function DiagramEditorInner({
             aria-label="Search component palette"
             className="mt-2 w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white"
           />
-          <div className="mt-3 max-h-[480px] space-y-1.5 overflow-y-auto pr-1">
+          <div className="mt-3 grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:max-h-[480px] lg:grid-cols-1">
             {filteredPalette.map((item) => (
               <button
                 key={item.kind}
@@ -654,14 +654,13 @@ function DiagramEditorInner({
         {/* Canvas or Accessible Table View */}
         <div
           ref={wrapperRef}
-          style={{ height: 580, width: '100%' }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
             const kind = e.dataTransfer.getData('application/tms-kind') as NodeKind;
             if (kind) addNode(kind);
           }}
-          className="relative h-[580px] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950"
+          className="relative h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950 sm:h-[480px] lg:h-[580px]"
         >
           {viewMode === 'canvas' ? (
             <>

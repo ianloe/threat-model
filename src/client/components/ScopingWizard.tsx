@@ -193,7 +193,7 @@ export function ScopingWizard({ scope, onChange }: ScopingWizardProps) {
               onChange={(e) => setAssetName(e.target.value)}
               placeholder="Asset name (e.g. Customer PII Database)"
               aria-label="Asset name"
-              className="min-w-[220px] flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white sm:min-w-[220px] sm:flex-1"
             />
             <select
               aria-label="Asset classification"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon, BookOpen, Trash2 } from 'lucide-react';
+import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon, BookOpen, Trash2, Menu, X } from 'lucide-react';
 import type { ThreatModel } from '../shared/model-schema';
 import { ScopingWizard } from './components/ScopingWizard';
 import { DiagramEditor } from './components/DiagramEditor';
@@ -69,6 +69,7 @@ export function App() {
   >([]);
   const [studioSubTab, setStudioSubTab] = useState<'scope' | 'diagram' | 'threats' | 'quality' | 'ai'>('scope');
   const [savingModel, setSavingModel] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = window.localStorage.getItem('tms-theme');
     if (saved === 'light' || saved === 'dark') return saved;
@@ -375,22 +376,42 @@ export function App() {
       >
         Skip to main content
       </a>
-      <header className="border-b border-slate-800 bg-slate-900/80 px-6 py-3">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <header className="border-b border-slate-800 bg-slate-900/80 px-3 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
             <img
               src="/logo.jpg"
               alt="Threat Modelling Studio logo"
-              className="h-9 w-9 rounded-md object-cover"
+              className="h-8 w-8 rounded-md object-cover sm:h-9 sm:w-9"
             />
-            <span className="text-base font-semibold text-white">Threat Modelling Studio</span>
+            <span className="text-sm font-semibold text-white sm:text-base">
+              Threat Modelling Studio
+            </span>
           </div>
 
-          <nav aria-label="Primary navigation" className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen((v) => !v)}
+            aria-expanded={mobileNavOpen}
+            aria-label="Toggle navigation menu"
+            className="inline-flex items-center rounded-md border border-slate-700 p-2 text-slate-200 hover:bg-slate-800 md:hidden"
+          >
+            {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+
+          <nav
+            aria-label="Primary navigation"
+            className={`${
+              mobileNavOpen ? 'flex' : 'hidden'
+            } w-full flex-col gap-1.5 pt-2 md:flex md:w-auto md:flex-row md:flex-wrap md:items-center md:gap-2 md:pt-0`}
+          >
             <button
               type="button"
-              onClick={() => setActiveTab('models')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+              onClick={() => {
+                setActiveTab('models');
+                setMobileNavOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium md:py-1.5 ${
                 activeTab === 'models' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
               }`}
             >
@@ -399,8 +420,11 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('packs')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+              onClick={() => {
+                setActiveTab('packs');
+                setMobileNavOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium md:py-1.5 ${
                 activeTab === 'packs' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
               }`}
             >
@@ -409,8 +433,11 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('manual')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+              onClick={() => {
+                setActiveTab('manual');
+                setMobileNavOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium md:py-1.5 ${
                 activeTab === 'manual' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
               }`}
             >
@@ -419,45 +446,50 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('about')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+              onClick={() => {
+                setActiveTab('about');
+                setMobileNavOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium md:py-1.5 ${
                 activeTab === 'about' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
               }`}
             >
               <Info className="h-4 w-4" aria-hidden="true" />
               About
             </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
-            >
-              {theme === 'dark' ? (
-                <>
-                  <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-                  Light
-                </>
-              ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-                  Dark
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="ml-2 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm font-medium text-slate-200 hover:bg-slate-800"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sign out
-            </button>
+            <div className="flex items-center gap-2 pt-1 md:pt-0">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                {theme === 'dark' ? (
+                  <>
+                    <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                    Light
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                    Dark
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm font-medium text-slate-200 hover:bg-slate-800"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
           </nav>
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
+      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-6 sm:py-8">
         {activeTab === 'models' && activeModel && (
           <section aria-label="Model workspace" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3">
@@ -471,7 +503,7 @@ export function App() {
                 </button>
                 <h1 className="text-lg font-semibold text-white">{activeModel.metadata.title}</h1>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={() => setStudioSubTab('scope')}
@@ -592,20 +624,20 @@ export function App() {
               <h1 id="models-heading" className="text-2xl font-semibold text-white">
                 Threat Models
               </h1>
-              <form onSubmit={handleCreateModel} className="flex flex-wrap items-center gap-2">
+              <form onSubmit={handleCreateModel} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
                 <input
                   value={newModelTitle}
                   onChange={(e) => setNewModelTitle(e.target.value)}
                   placeholder="New threat model title"
                   aria-label="New threat model title"
-                  className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
+                  className="w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white sm:w-auto"
                 />
                 <input
                   value={newModelAuthor}
                   onChange={(e) => setNewModelAuthor(e.target.value)}
                   placeholder="Author name"
                   aria-label="Author name"
-                  className="w-36 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
+                  className="w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white sm:w-36"
                 />
                 <button
                   type="submit"
@@ -639,14 +671,14 @@ export function App() {
               <ul className="grid gap-3">
                 {models.map((m) => (
                   <li key={m.id} className="rounded-lg border border-slate-800 bg-slate-900/70 p-4">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <span className="font-medium text-white">{m.title}</span>
                         <p className="text-xs text-slate-400">
                           Author: {m.authorName} | Status: {m.status}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <button
                           type="button"
                           onClick={() => void handleOpenModel(m.id)}
