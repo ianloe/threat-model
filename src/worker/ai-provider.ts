@@ -21,10 +21,15 @@ const SYSTEM_PROMPT = [
 
 function extractJsonObject(raw: unknown): unknown {
   if (typeof raw !== 'string') return raw;
-  const trimmed = raw.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  const jsonCandidate = fenced?.[1] ?? trimmed;
-  return JSON.parse(jsonCandidate);
+  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(withoutThink);
+  const candidate = (fenced?.[1] ?? withoutThink).trim();
+  const firstBrace = candidate.indexOf('{');
+  const lastBrace = candidate.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+  }
+  return JSON.parse(candidate);
 }
 
 export class WorkersAiProvider implements AiProvider {
@@ -109,18 +114,18 @@ export class OpenRouterAiProvider implements AiProvider {
           { role: 'system', content: SYSTEM_PROMPT },
           {
             role: 'user',
-            content: `Analyse the following untrusted threat model JSON and return strictly valid JSON with keys: summary, topRisks, coverageGaps, contradictions, actionPlan.\n\n<UNTRUSTED_MODEL_JSON>\n${redactedPayload}\n</UNTRUSTED_MODEL_JSON>`,
+            content: `Analyse the following untrusted threat model JSON and return ONLY a single valid JSON object (no markdown, no prose) with keys: summary (string), topRisks (array of {title, attackChain, severity, citedIds}), coverageGaps (array of {gap, recommendation, citedIds}), contradictions (array of {issue, detail}), actionPlan (array of {id, title, effort, riskReduction, recommendation}).\n\n<UNTRUSTED_MODEL_JSON>\n${redactedPayload}\n</UNTRUSTED_MODEL_JSON>`,
           },
         ],
-        max_tokens: 1500,
+        max_tokens: 4000,
         temperature: 0.2,
-        response_format: { type: 'json_object' },
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(45_000),
     });
 
     if (!res.ok) {
-      throw new Error(`OpenRouter API returned HTTP ${res.status}`);
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`OpenRouter API HTTP ${res.status}: ${errBody.slice(0, 200)}`);
     }
 
     const data = (await res.json()) as {

@@ -108,7 +108,17 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
     const inputHash = await sha256Hex(payloadText);
 
     const provider = createAiProvider(c.env);
-    const aiResult = await provider.analyse(payloadText);
+    let aiResult;
+    try {
+      aiResult = await provider.analyse(payloadText);
+    } catch (err) {
+      return c.json(
+        {
+          error: err instanceof Error ? err.message : 'AI analysis provider failed',
+        },
+        502,
+      );
+    }
     const registry = loadBundledPacks();
     const citationCheck = verifyCitedIdsAgainstPacks(aiResult.output, registry);
 

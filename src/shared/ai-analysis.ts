@@ -2,14 +2,26 @@ import { z } from 'zod';
 import type { ThreatModel } from './model-schema';
 import type { PackRegistry } from '../packs/loader';
 
+const LevelEnum = z
+  .string()
+  .transform((v) => v.trim().toLowerCase())
+  .pipe(z.enum(['low', 'medium', 'high']))
+  .catch('medium');
+
+const SeverityEnum = z
+  .string()
+  .transform((v) => v.trim().toLowerCase())
+  .pipe(z.enum(['low', 'medium', 'high', 'critical']))
+  .catch('medium');
+
 export const AiAnalysisOutputSchema = z.object({
-  summary: z.string().min(1).max(4000),
+  summary: z.string().min(1).max(6000),
   topRisks: z
     .array(
       z.object({
         title: z.string().min(1),
-        attackChain: z.string().min(1),
-        severity: z.enum(['low', 'medium', 'high', 'critical']),
+        attackChain: z.string().default(''),
+        severity: SeverityEnum,
         citedIds: z.array(z.string()).default([]),
       }),
     )
@@ -18,7 +30,7 @@ export const AiAnalysisOutputSchema = z.object({
     .array(
       z.object({
         gap: z.string().min(1),
-        recommendation: z.string().min(1),
+        recommendation: z.string().default(''),
         citedIds: z.array(z.string()).default([]),
       }),
     )
@@ -27,18 +39,18 @@ export const AiAnalysisOutputSchema = z.object({
     .array(
       z.object({
         issue: z.string().min(1),
-        detail: z.string().min(1),
+        detail: z.string().default(''),
       }),
     )
     .default([]),
   actionPlan: z
     .array(
       z.object({
-        id: z.string().min(1),
+        id: z.string().default(() => `act-${crypto.randomUUID().slice(0, 6)}`),
         title: z.string().min(1),
-        effort: z.enum(['low', 'medium', 'high']),
-        riskReduction: z.enum(['low', 'medium', 'high']),
-        recommendation: z.string().min(1),
+        effort: LevelEnum,
+        riskReduction: LevelEnum,
+        recommendation: z.string().default(''),
       }),
     )
     .default([]),
