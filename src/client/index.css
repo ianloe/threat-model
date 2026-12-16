@@ -1,1 +1,63 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+html.theme-light {
+  color-scheme: light;
+}
+
+html.theme-light body,
+html.theme-light .bg-slate-950,
+html.theme-light .bg-slate-950\/60,
+html.theme-light .bg-slate-950\/70 {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.theme-light .bg-slate-900,
+html.theme-light .bg-slate-900\/90,
+html.theme-light .bg-slate-900\/80,
+html.theme-light .bg-slate-900\/70,
+html.theme-light .bg-slate-900\/60,
+html.theme-light .bg-slate-900\/50 {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html.theme-light .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+html.theme-light .text-white,
+html.theme-light .text-slate-100 {
+  color: #0f172a !important;
+}
+
+html.theme-light .text-slate-200,
+html.theme-light .text-slate-300 {
+  color: #1e293b !important;
+}
+
+html.theme-light .text-slate-400,
+html.theme-light .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.theme-light .border-slate-800,
+html.theme-light .border-slate-700,
+html.theme-light .border-slate-800\/60 {
+  border-color: #cbd5e1 !important;
+}
+
+html.theme-light .bg-sky-600,
+html.theme-light .bg-emerald-600,
+html.theme-light .bg-rose-600 {
+  color: #ffffff !important;
+}
+
+html.theme-light .react-flow__minimap {
+  background-color: #f1f5f9 !important;
+}

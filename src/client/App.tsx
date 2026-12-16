@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Layers, Info, LogOut, Database, Plus } from 'lucide-react';
+import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon } from 'lucide-react';
 import type { ThreatModel } from '../shared/model-schema';
 import { ScopingWizard } from './components/ScopingWizard';
 import { DiagramEditor } from './components/DiagramEditor';
@@ -68,6 +68,18 @@ export function App() {
   >([]);
   const [studioSubTab, setStudioSubTab] = useState<'scope' | 'diagram' | 'threats' | 'quality' | 'ai'>('scope');
   const [savingModel, setSavingModel] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = window.localStorage.getItem('tms-theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-light', theme === 'light');
+    window.localStorage.setItem('tms-theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const widgetContainerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | undefined>(undefined);
@@ -265,6 +277,26 @@ export function App() {
         >
           Skip to main content
         </a>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                Light Mode
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                Dark Mode
+              </>
+            )}
+          </button>
+        </div>
         <main id="main-content" className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
           <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-8 shadow-xl">
             <div className="mb-6 flex items-center gap-3">
@@ -370,6 +402,24 @@ export function App() {
             >
               <Info className="h-4 w-4" aria-hidden="true" />
               About
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                  Light
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Dark
+                </>
+              )}
             </button>
             <button
               type="button"
