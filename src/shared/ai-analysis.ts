@@ -14,46 +14,86 @@ const SeverityEnum = z
   .pipe(z.enum(['low', 'medium', 'high', 'critical']))
   .catch('medium');
 
+const nullToEmptyArray = (val: unknown) => (val == null ? [] : val);
+
 export const AiAnalysisOutputSchema = z.object({
   summary: z.string().min(1).max(6000),
-  topRisks: z
-    .array(
-      z.object({
-        title: z.string().min(1),
-        attackChain: z.string().default(''),
-        severity: SeverityEnum,
-        citedIds: z.array(z.string()).default([]),
-      }),
-    )
-    .default([]),
-  coverageGaps: z
-    .array(
-      z.object({
-        gap: z.string().min(1),
-        recommendation: z.string().default(''),
-        citedIds: z.array(z.string()).default([]),
-      }),
-    )
-    .default([]),
-  contradictions: z
-    .array(
-      z.object({
-        issue: z.string().min(1),
-        detail: z.string().default(''),
-      }),
-    )
-    .default([]),
-  actionPlan: z
-    .array(
-      z.object({
-        id: z.string().default(() => `act-${crypto.randomUUID().slice(0, 6)}`),
-        title: z.string().min(1),
-        effort: LevelEnum,
-        riskReduction: LevelEnum,
-        recommendation: z.string().default(''),
-      }),
-    )
-    .default([]),
+  topRisks: z.preprocess(
+    nullToEmptyArray,
+    z
+      .array(
+        z.preprocess(
+          (item) =>
+            typeof item === 'string'
+              ? { title: item, attackChain: '', severity: 'medium', citedIds: [] }
+              : item,
+          z.object({
+            title: z.string().min(1),
+            attackChain: z.string().default(''),
+            severity: SeverityEnum,
+            citedIds: z.array(z.string()).default([]),
+          }),
+        ),
+      )
+      .default([]),
+  ),
+  coverageGaps: z.preprocess(
+    nullToEmptyArray,
+    z
+      .array(
+        z.preprocess(
+          (item) =>
+            typeof item === 'string'
+              ? { gap: item, recommendation: '', citedIds: [] }
+              : item,
+          z.object({
+            gap: z.string().min(1),
+            recommendation: z.string().default(''),
+            citedIds: z.array(z.string()).default([]),
+          }),
+        ),
+      )
+      .default([]),
+  ),
+  contradictions: z.preprocess(
+    nullToEmptyArray,
+    z
+      .array(
+        z.preprocess(
+          (item) => (typeof item === 'string' ? { issue: item, detail: '' } : item),
+          z.object({
+            issue: z.string().min(1),
+            detail: z.string().default(''),
+          }),
+        ),
+      )
+      .default([]),
+  ),
+  actionPlan: z.preprocess(
+    nullToEmptyArray,
+    z
+      .array(
+        z.preprocess(
+          (item) =>
+            typeof item === 'string'
+              ? {
+                  title: item,
+                  effort: 'medium',
+                  riskReduction: 'medium',
+                  recommendation: item,
+                }
+              : item,
+          z.object({
+            id: z.string().default(() => `act-${crypto.randomUUID().slice(0, 6)}`),
+            title: z.string().min(1),
+            effort: LevelEnum,
+            riskReduction: LevelEnum,
+            recommendation: z.string().default(''),
+          }),
+        ),
+      )
+      .default([]),
+  ),
 });
 
 export type AiAnalysisOutput = z.infer<typeof AiAnalysisOutputSchema>;

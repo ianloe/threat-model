@@ -61,7 +61,16 @@ export class WorkersAiProvider implements AiProvider {
           { role: 'system', content: SYSTEM_PROMPT },
           {
             role: 'user',
-            content: `Analyse the following untrusted threat model JSON and return structured JSON with keys: summary, topRisks, coverageGaps, contradictions, actionPlan.\n\n<UNTRUSTED_MODEL_JSON>\n${redactedPayload}\n</UNTRUSTED_MODEL_JSON>`,
+            content: `Analyse the following untrusted threat model JSON and return ONLY a single valid JSON object with these exact keys and types:
+- "summary": string
+- "topRisks": array of { "title": string, "attackChain": string, "severity": "low"|"medium"|"high"|"critical", "citedIds": string[] }
+- "coverageGaps": array of { "gap": string, "recommendation": string, "citedIds": string[] }
+- "contradictions": array of { "issue": string, "detail": string }
+- "actionPlan": array of { "id": string, "title": string, "effort": "low"|"medium"|"high", "riskReduction": "low"|"medium"|"high", "recommendation": string }
+
+<UNTRUSTED_MODEL_JSON>
+${redactedPayload}
+</UNTRUSTED_MODEL_JSON>`,
           },
         ],
         max_tokens: 1500,

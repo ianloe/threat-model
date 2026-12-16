@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { createAiProvider, WorkersAiProvider } from '../src/worker/ai-provider';
+import { AiAnalysisOutputSchema } from '../src/shared/ai-analysis';
 import { signSessionToken } from '../src/worker/crypto';
 import { createApp } from '../src/worker/index';
 import type { Env } from '../src/worker/types';
@@ -248,5 +249,20 @@ describe('Phase 1: AI Privacy, Provider Selection, Gateway & Server Preview', ()
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('normalises string items and null arrays from Workers AI structured output', () => {
+    const parsed = AiAnalysisOutputSchema.parse({
+      summary: 'Executive summary.',
+      topRisks: ['Unauthenticated boundary crossing'],
+      coverageGaps: ['Missing rate limit on login'],
+      contradictions: null,
+      actionPlan: ['Enforce mTLS', 'Add WAF rules'],
+    });
+    expect(parsed.topRisks[0].title).toBe('Unauthenticated boundary crossing');
+    expect(parsed.coverageGaps[0].gap).toBe('Missing rate limit on login');
+    expect(parsed.contradictions).toEqual([]);
+    expect(parsed.actionPlan).toHaveLength(2);
+    expect(parsed.actionPlan[0].title).toBe('Enforce mTLS');
   });
 });
