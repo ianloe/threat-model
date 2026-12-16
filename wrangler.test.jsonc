@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "threat-modelling-studio-test",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APP_ENV": "test",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "TURNSTILE_HOSTNAMES": "localhost,127.0.0.1",
+    "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "threat-modelling-studio-db",
+      "database_id": "245696ea-5991-43ee-8ec3-75dc1a511894",
+      "migrations_dir": "drizzle"
+    }
+  ]
+}

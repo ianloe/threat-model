@@ -8,7 +8,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && rm -rf dist/client && mkdir -p dist && cp -R .cloudflare/output/v1/workers/default/assets dist/client && rm -rf .cloudflare/output",
     "preview": "vite preview",
     "deploy:preview": "wrangler deploy --env preview",
     "deploy:production": "wrangler deploy --env production",
@@ -20,7 +20,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply threat-modelling-studio-db --local",
     "setup:password": "node scripts/setup-password.mjs",
-    "sbom": "cyclonedx-npm --output-file sbom.cdx.json"
+    "sbom": "node scripts/generate-sbom.mjs"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "2.0.1",
