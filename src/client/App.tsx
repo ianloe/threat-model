@@ -29,14 +29,26 @@ declare global {
 
 type ViewTab = 'models' | 'packs' | 'manual' | 'about';
 
+interface PackEntrySummary {
+  id: string;
+  code: string;
+  year?: number;
+  title: string;
+  description: string;
+  verified: boolean;
+  tags: string[];
+}
+
 interface PackSummary {
   id: string;
   name: string;
   category: string;
   version: string;
+  releasedAt: string;
+  sourceUrl: string;
   licence: string;
   paywalled: boolean;
-  entries: Array<{ id: string; code: string; title: string; verified: boolean }>;
+  entries: PackEntrySummary[];
 }
 
 interface ModelRow {
@@ -70,6 +82,8 @@ export function App() {
   const [studioSubTab, setStudioSubTab] = useState<'scope' | 'diagram' | 'threats' | 'quality' | 'ai'>('scope');
   const [savingModel, setSavingModel] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = window.localStorage.getItem('tms-theme');
     if (saved === 'light' || saved === 'dark') return saved;
@@ -709,22 +723,111 @@ export function App() {
             <h1 id="packs-heading" className="text-2xl font-semibold text-white">
               Versioned Data Packs
             </h1>
+            <p className="text-xs text-slate-400">
+              Select a data pack to inspect its entries, descriptions, verification status, and tags.
+            </p>
             <div className="grid gap-4 md:grid-cols-2">
-              {packs.map((pack) => (
-                <article key={pack.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-semibold text-white">{pack.name}</h2>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-200">
-                      v{pack.version}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Category: {pack.category} | Entries: {pack.entries.length}
-                    {pack.paywalled ? ' | Paywalled: identifiers only' : ''}
-                  </p>
-                  <p className="mt-2 text-xs text-slate-400">Licence: {pack.licence}</p>
-                </article>
-              ))}
+              {packs.map((pack) => {
+                const isSelected = selectedPackId === pack.id;
+                return (
+                  <article
+                    key={pack.id}
+                    className={`rounded-xl border p-5 transition ${
+                      isSelected
+                        ? 'border-sky-500 bg-sky-950/20'
+                        : 'border-slate-800 bg-slate-900/70'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPackId(isSelected ? null : pack.id);
+                        setSelectedEntryId(null);
+                      }}
+                      aria-expanded={isSelected}
+                      className="w-full text-left"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="font-semibold text-white">{pack.name}</h2>
+                        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-200">
+                          v{pack.version}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-400">
+                        Category: {pack.category} | Entries: {pack.entries.length}
+                        {pack.paywalled ? ' | Paywalled: identifiers only' : ''}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">Licence: {pack.licence}</p>
+                      <p className="mt-2 text-xs font-medium text-sky-400">
+                        {isSelected ? 'Hide entries' : 'Click to inspect entries'}
+                      </p>
+                    </button>
+
+                    {isSelected && (
+                      <div className="mt-4 space-y-2 border-t border-slate-800 pt-3">
+                        {pack.sourceUrl && (
+                          <p className="text-xs text-slate-400">
+                            Source:{' '}
+                            <a
+                              href={pack.sourceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-sky-400 underline"
+                            >
+                              {pack.sourceUrl}
+                            </a>
+                          </p>
+                        )}
+                        <ul className="space-y-1.5">
+                          {pack.entries.map((entry) => {
+                            const entryOpen = selectedEntryId === entry.id;
+                            return (
+                              <li
+                                key={entry.id}
+                                className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-xs"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedEntryId(entryOpen ? null : entry.id)
+                                  }
+                                  aria-expanded={entryOpen}
+                                  className="flex w-full items-center justify-between gap-2 text-left"
+                                >
+                                  <span className="font-medium text-white">
+                                    {entry.code}
+                                    {entry.year ? ` (${entry.year})` : ''}: {entry.title}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
+                                      entry.verified
+                                        ? 'bg-emerald-950 text-emerald-300'
+                                        : 'bg-amber-950 text-amber-200'
+                                    }`}
+                                  >
+                                    {entry.verified ? 'Verified' : 'Unverified'}
+                                  </span>
+                                </button>
+                                {entryOpen && (
+                                  <div className="mt-2 space-y-1 border-t border-slate-800/70 pt-2 text-slate-300">
+                                    <p>{entry.description}</p>
+                                    <p className="text-[11px] text-slate-400">
+                                      ID: {entry.id}
+                                      {entry.tags.length > 0
+                                        ? ` | Tags: ${entry.tags.join(', ')}`
+                                        : ''}
+                                    </p>
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           </section>
         )}
