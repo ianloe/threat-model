@@ -26,7 +26,10 @@ html.theme-light .bg-slate-900\/50 {
   color: #0f172a !important;
 }
 
-html.theme-light .bg-slate-800 {
+html.theme-light .bg-slate-800,
+html.theme-light .hover\:bg-slate-800:hover,
+html.theme-light .hover\:bg-slate-700:hover,
+html.theme-light .hover\:bg-slate-900:hover {
   background-color: #e2e8f0 !important;
   color: #0f172a !important;
 }
