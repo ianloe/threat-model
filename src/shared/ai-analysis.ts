@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import type { ThreatModel } from './model-schema';
+import type { PackRegistry } from '../packs/loader';
+
+export const AiAnalysisOutputSchema = z.object({
+  summary: z.string().min(1).max(4000),
+  topRisks: z
+    .array(
+      z.object({
+        title: z.string().min(1),
+        attackChain: z.string().min(1),
+        severity: z.enum(['low', 'medium', 'high', 'critical']),
+        citedIds: z.array(z.string()).default([]),
+      }),
+    )
+    .default([]),
+  coverageGaps: z
+    .array(
+      z.object({
+        gap: z.string().min(1),
+        recommendation: z.string().min(1),
+        citedIds: z.array(z.string()).default([]),
+      }),
+    )
+    .default([]),
+  contradictions: z
+    .array(
+      z.object({
+        issue: z.string().min(1),
+        detail: z.string().min(1),
+      }),
+    )
+    .default([]),
+  actionPlan: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        title: z.string().min(1),
+        effort: z.enum(['low', 'medium', 'high']),
+        riskReduction: z.enum(['low', 'medium', 'high']),
+        recommendation: z.string().min(1),
+      }),
+    )
+    .default([]),
+});
+
+export type AiAnalysisOutput = z.infer<typeof AiAnalysisOutputSchema>;
+
+const SECRET_PATTERNS: RegExp[] = [
+  /sk-[A-Za-z0-9_-]{16,}/g,
+  /AIza[0-9A-Za-z_-]{20,}/g,
+  /ghp_[A-Za-z0-9]{20,}/g,
+  /xox[baprs]-[A-Za-z0-9-]{12,}/g,
+  /Bearer\s+[A-Za-z0-9._-]{16,}/gi,
+  /(password|secret|api_key|token)\s*[:=]\s*["']?[^\s"']{6,}/gi,
+];
+
+export function redactSecrets(text: string): { redacted: string; count: number } {
+  let out = text;
+  let count = 0;
+  for (const pat of SECRET_PATTERNS) {
+    out = out.replace(pat, () => {
+      count += 1;
+      return '[REDACTED_SECRET]';
+    });
+  }
+  return { redacted: out, count };
+}
+
+export function buildRedactedAiPayload(model: ThreatModel) {
+  const compact = {
+    title: model.metadata.title,
+    scope: model.scope,
+    diagrams: model.diagrams.map((d) => ({
+      name: d.name,
+      nodes: d.nodes.map((n) => ({
+        id: n.id,
+        kind: n.kind,
+        label: n.label,
+        parentId: n.parentId,
+      })),
+      edges: d.edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        label: e.label,
+        protocol: e.protocol,
+        authentication: e.authentication,
+        encryption: e.encryption,
+        crossesBoundary: e.crossesBoundary,
+      })),
+    })),
+    threats: model.threats.map((t) => ({
+      id: t.id,
+      title: t.title,
+      method: t.method,
+      ruleId: t.ruleId,
+      severity: t.severity,
+      treatment: t.treatment,
+      status: t.status,
+      references: t.references,
+    })),
+    controls: model.controls.map((c) => ({
+      id: c.id,
+      threatIds: c.threatIds,
+      title: c.title,
+      owner: c.owner,
+      verificationTest: c.verificationTest,
+      status: c.status,
+    })),
+  };
+
+  const rawJson = JSON.stringify(compact, null, 2);
+  const { redacted, count } = redactSecrets(rawJson);
+  return {
+    payloadText: redacted,
+    redactedCount: count,
+  };
+}
+
+export function verifyCitedIdsAgainstPacks(
+  analysis: AiAnalysisOutput,
+  registry: PackRegistry,
+): { verifiedIds: string[]; unknownIds: string[] } {
+  const allCited = new Set<string>();
+  for (const r of analysis.topRisks) {
+    for (const id of r.citedIds) allCited.add(id);
+  }
+  for (const g of analysis.coverageGaps) {
+    for (const id of g.citedIds) allCited.add(id);
+  }
+
+  const verifiedIds: string[] = [];
+  const unknownIds: string[] = [];
+  for (const id of allCited) {
+    if (registry.findEntry(id)) {
+      verifiedIds.push(id);
+    } else {
+      unknownIds.push(id);
+    }
+  }
+  return { verifiedIds, unknownIds };
+}

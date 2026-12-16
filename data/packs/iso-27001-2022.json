@@ -1,0 +1,39 @@
+{
+  "id": "iso-27001-2022",
+  "name": "ISO/IEC 27001:2022 (Identifiers Only)",
+  "category": "controls",
+  "version": "2022",
+  "releasedAt": "2022-10-25",
+  "sourceUrl": "https://www.iso.org/",
+  "licence": "Paywalled standard: identifiers and original short descriptions only",
+  "paywalled": true,
+  "entries": [
+    {
+      "id": "ISO27001-A5.15",
+      "code": "A.5.15",
+      "year": 2022,
+      "title": "Access control",
+      "description": "Original short summary: Restrict logical and physical access to information and assets based on business and security requirements.",
+      "verified": true,
+      "tags": ["access-control"]
+    },
+    {
+      "id": "ISO27001-A8.24",
+      "code": "A.8.24",
+      "year": 2022,
+      "title": "Use of cryptography",
+      "description": "Original short summary: Apply cryptographic controls and key management rules to protect confidentiality, authenticity, and integrity.",
+      "verified": true,
+      "tags": ["cryptography"]
+    },
+    {
+      "id": "ISO27001-A8.28",
+      "code": "A.8.28",
+      "year": 2022,
+      "title": "Secure coding",
+      "description": "Original short summary: Apply secure coding principles across software development lifecycles.",
+      "verified": true,
+      "tags": ["sdlc", "secure-coding"]
+    }
+  ]
+}

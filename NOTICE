@@ -1,0 +1,7 @@
+Threat Modelling Studio
+Created by Ian Loe, Tactics Solutions
+
+This software incorporates and references open-source and public-domain security
+standards and catalogues as documented in docs/SOURCES.md. Paywalled standards
+(such as ISO/IEC 27001, 27002, 27005, 42001, and IEC 62443) are referenced by
+identifier and original short descriptions only.

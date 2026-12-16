@@ -1,0 +1,358 @@
+import { Hono } from 'hono';
+import { drizzle } from 'drizzle-orm/d1';
+import { desc, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Env } from './types';
+import { aiAnalyses, auditLogs, models, modelVersions } from '../db/schema';
+import { createEmptyThreatModel, ThreatModelSchema } from '../shared/model-schema';
+import { evaluateQualityGate } from '../shared/quality-gate';
+import { getWorkedSampleModels } from '../shared/sample-models';
+import { loadBundledPacks } from '../packs/loader';
+import { sha256Hex } from './crypto';
+
+const MAX_MODEL_BYTES = 5 * 1024 * 1024;
+const D1_ROW_SOFT_LIMIT = 1_500_000;
+
+const CreateModelRequestSchema = z.object({
+  title: z.string().min(1).max(200),
+  authorName: z.string().min(1).max(120),
+});
+
+function slugify(input: string): string {
+  const base = input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return base || 'threat-model';
+}
+
+export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
+  app.post('/api/models/samples/seed', async (c) => {
+    const db = drizzle(c.env.DB);
+    const registry = loadBundledPacks();
+    const samples = getWorkedSampleModels(registry.packVersions);
+    let seeded = 0;
+
+    for (const sample of samples) {
+      const existing = await db.select().from(models).where(eq(models.id, sample.metadata.id)).get();
+      if (existing) continue;
+
+      const versionId = crypto.randomUUID();
+      const serialised = JSON.stringify(sample);
+      const contentHash = await sha256Hex(serialised);
+      const qg = evaluateQualityGate(sample);
+      const now = sample.metadata.createdAt;
+
+      await db.insert(models).values({
+        id: sample.metadata.id,
+        slug: sample.metadata.slug,
+        title: sample.metadata.title,
+        status: sample.metadata.status,
+        schemaVersion: sample.schemaVersion,
+        currentVersionId: versionId,
+        authorName: sample.metadata.authorName,
+        reviewerName: sample.metadata.reviewerName ?? null,
+        qualityScore: qg.score,
+        isStale: 0,
+        isSample: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await db.insert(modelVersions).values({
+        id: versionId,
+        modelId: sample.metadata.id,
+        versionNumber: 1,
+        contentJson: serialised,
+        r2Key: null,
+        contentHash,
+        changeSummary: 'Seeded worked sample model',
+        createdBy: sample.metadata.authorName,
+        createdAt: now,
+      });
+      seeded += 1;
+    }
+
+    return c.json({ seeded, totalSamples: samples.length });
+  });
+
+  app.post('/api/models', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = CreateModelRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: 'Invalid model creation payload' }, 400);
+    }
+
+    const db = drizzle(c.env.DB);
+    const id = crypto.randomUUID();
+    const versionId = crypto.randomUUID();
+    const slug = `${slugify(parsed.data.title)}-${id.slice(0, 8)}`;
+    const registry = loadBundledPacks();
+
+    const modelDoc = createEmptyThreatModel({
+      id,
+      slug,
+      title: parsed.data.title,
+      authorName: parsed.data.authorName,
+      packVersions: registry.packVersions,
+    });
+
+    const jsonText = JSON.stringify(modelDoc);
+    const contentHash = await sha256Hex(jsonText);
+    const now = modelDoc.metadata.createdAt;
+
+    await db.insert(models).values({
+      id,
+      slug,
+      title: parsed.data.title,
+      status: 'draft',
+      schemaVersion: '1.0.0',
+      currentVersionId: versionId,
+      authorName: parsed.data.authorName,
+      qualityScore: 0,
+      isStale: 0,
+      isSample: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await db.insert(modelVersions).values({
+      id: versionId,
+      modelId: id,
+      versionNumber: 1,
+      contentJson: jsonText,
+      r2Key: null,
+      contentHash,
+      changeSummary: 'Initial creation',
+      createdBy: parsed.data.authorName,
+      createdAt: now,
+    });
+
+    await db
+      .update(aiAnalyses)
+      .set({ isStale: 1 })
+      .where(eq(aiAnalyses.modelId, id));
+
+    await db.insert(auditLogs).values({
+      id: crypto.randomUUID(),
+      modelId: id,
+      eventType: 'model.create',
+      actor: parsed.data.authorName,
+      detailsJson: JSON.stringify({ title: parsed.data.title }),
+      createdAt: now,
+    });
+
+    return c.json({ id, model: modelDoc, versionNumber: 1 }, 201);
+  });
+
+  app.get('/api/models/:id', async (c) => {
+    const id = c.req.param('id');
+    const db = drizzle(c.env.DB);
+    const row = await db.select().from(models).where(eq(models.id, id)).get();
+    if (!row || !row.currentVersionId) {
+      return c.json({ error: 'Model not found' }, 404);
+    }
+
+    const version = await db
+      .select()
+      .from(modelVersions)
+      .where(eq(modelVersions.id, row.currentVersionId))
+      .get();
+
+    if (!version) {
+      return c.json({ error: 'Model version not found' }, 404);
+    }
+
+    let contentText = version.contentJson;
+    if (!contentText && version.r2Key && c.env.R2) {
+      const obj = await c.env.R2.get(version.r2Key);
+      contentText = obj ? await obj.text() : null;
+    }
+
+    if (!contentText) {
+      return c.json({ error: 'Model content unavailable' }, 404);
+    }
+
+    const versionsList = await db
+      .select({
+        id: modelVersions.id,
+        versionNumber: modelVersions.versionNumber,
+        contentHash: modelVersions.contentHash,
+        changeSummary: modelVersions.changeSummary,
+        createdBy: modelVersions.createdBy,
+        createdAt: modelVersions.createdAt,
+      })
+      .from(modelVersions)
+      .where(eq(modelVersions.modelId, id))
+      .orderBy(desc(modelVersions.versionNumber))
+      .all();
+
+    return c.json({
+      model: JSON.parse(contentText),
+      versionNumber: version.versionNumber,
+      versions: versionsList,
+    });
+  });
+
+  app.put('/api/models/:id', async (c) => {
+    const id = c.req.param('id');
+    const contentLength = Number(c.req.header('content-length') ?? 0);
+    if (contentLength > MAX_MODEL_BYTES) {
+      return c.json({ error: 'Payload exceeds 5 MB limit' }, 413);
+    }
+
+    const bodyText = await c.req.text();
+    if (new TextEncoder().encode(bodyText).byteLength > MAX_MODEL_BYTES) {
+      return c.json({ error: 'Payload exceeds 5 MB limit' }, 413);
+    }
+
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(bodyText);
+    } catch {
+      return c.json({ error: 'Invalid JSON payload' }, 400);
+    }
+
+    const UpdatePayloadSchema = z.object({
+      model: ThreatModelSchema,
+      changeSummary: z.string().min(1).max(300).default('Autosave'),
+      actorName: z.string().min(1).max(120).optional(),
+    });
+
+    const parsed = UpdatePayloadSchema.safeParse(rawJson);
+    if (!parsed.success) {
+      return c.json({ error: 'Schema validation failed', issues: parsed.error.issues }, 400);
+    }
+
+    const db = drizzle(c.env.DB);
+    const existing = await db.select().from(models).where(eq(models.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Model not found' }, 404);
+    }
+
+    const qg = evaluateQualityGate(parsed.data.model, Boolean(existing.isStale));
+    if (parsed.data.model.metadata.status === 'approved' && !qg.passed) {
+      return c.json(
+        {
+          error: 'Quality Gate blocked Approved status until mandatory checks pass.',
+          qualityGate: qg,
+        },
+        422,
+      );
+    }
+
+    const latestVersion = await db
+      .select()
+      .from(modelVersions)
+      .where(eq(modelVersions.modelId, id))
+      .orderBy(desc(modelVersions.versionNumber))
+      .get();
+
+    const nextVersionNum = (latestVersion?.versionNumber ?? 0) + 1;
+    const now = new Date().toISOString();
+    const actor = parsed.data.actorName ?? parsed.data.model.metadata.authorName;
+
+    const updatedModel = {
+      ...parsed.data.model,
+      metadata: {
+        ...parsed.data.model.metadata,
+        id,
+        updatedAt: now,
+      },
+    };
+
+    const serialised = JSON.stringify(updatedModel);
+    const contentHash = await sha256Hex(serialised);
+    const versionId = crypto.randomUUID();
+
+    let contentJson: string | null = serialised;
+    let r2Key: string | null = null;
+    if (new TextEncoder().encode(serialised).byteLength > D1_ROW_SOFT_LIMIT) {
+      if (!c.env.R2) {
+        return c.json({ error: 'Model exceeds D1 row limit and R2 overflow is not configured' }, 413);
+      }
+      r2Key = `models/${id}/v${nextVersionNum}.json`;
+      await c.env.R2.put(r2Key, serialised);
+      contentJson = null;
+    }
+
+    await db.insert(modelVersions).values({
+      id: versionId,
+      modelId: id,
+      versionNumber: nextVersionNum,
+      contentJson,
+      r2Key,
+      contentHash,
+      changeSummary: parsed.data.changeSummary,
+      createdBy: actor,
+      createdAt: now,
+    });
+
+    await db
+      .update(models)
+      .set({
+        title: updatedModel.metadata.title,
+        status: updatedModel.metadata.status,
+        currentVersionId: versionId,
+        reviewerName: updatedModel.metadata.reviewerName ?? null,
+        qualityScore: qg.score,
+        updatedAt: now,
+      })
+      .where(eq(models.id, id));
+
+    await db
+      .update(aiAnalyses)
+      .set({ isStale: 1 })
+      .where(eq(aiAnalyses.modelId, id));
+
+    await db.insert(auditLogs).values({
+      id: crypto.randomUUID(),
+      modelId: id,
+      eventType: 'model.save',
+      actor,
+      detailsJson: JSON.stringify({
+        versionNumber: nextVersionNum,
+        changeSummary: parsed.data.changeSummary,
+      }),
+      createdAt: now,
+    });
+
+    return c.json({
+      id,
+      versionNumber: nextVersionNum,
+      contentHash,
+      updatedAt: now,
+    });
+  });
+
+  app.get('/api/models/:id/versions/:versionId', async (c) => {
+    const id = c.req.param('id');
+    const versionId = c.req.param('versionId');
+    const db = drizzle(c.env.DB);
+    const version = await db
+      .select()
+      .from(modelVersions)
+      .where(eq(modelVersions.id, versionId))
+      .get();
+
+    if (!version || version.modelId !== id) {
+      return c.json({ error: 'Version not found' }, 404);
+    }
+
+    let contentText = version.contentJson;
+    if (!contentText && version.r2Key && c.env.R2) {
+      const obj = await c.env.R2.get(version.r2Key);
+      contentText = obj ? await obj.text() : null;
+    }
+
+    if (!contentText) {
+      return c.json({ error: 'Version content unavailable' }, 404);
+    }
+
+    return c.json({
+      versionNumber: version.versionNumber,
+      model: JSON.parse(contentText),
+    });
+  });
+}

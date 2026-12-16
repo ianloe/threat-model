@@ -1,0 +1,221 @@
+import { Hono } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { drizzle } from 'drizzle-orm/d1';
+import { eq, desc } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Env } from './types';
+import {
+  sha256Hex,
+  signSessionToken,
+  verifyPassword,
+  verifySessionToken,
+} from './crypto';
+import { parseAllowedHostnames, verifyTurnstileToken } from './turnstile';
+import { csrfOriginMiddleware, securityHeadersMiddleware } from './security';
+import { auditLogs, models, rateLimitEvents } from '../db/schema';
+import { loadBundledPacks } from '../packs/loader';
+import { registerModelsRoutes } from './models-api';
+import { registerPdfExportRoute } from './pdf-export';
+import { registerAiRoutes } from './ai-api';
+
+const SESSION_COOKIE_NAME = 'tms_session';
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_SECONDS = 300;
+
+const LoginBodySchema = z.object({
+  password: z.string().min(1).max(512),
+  turnstileToken: z.string().min(1).max(2048),
+});
+
+export function createApp() {
+  const app = new Hono<{ Bindings: Env }>();
+
+  app.use('*', securityHeadersMiddleware);
+  app.use('/api/*', csrfOriginMiddleware);
+
+  app.get('/api/health', (c) => {
+    return c.json({
+      ok: true,
+      environment: c.env.APP_ENV ?? 'development',
+      attribution: 'Created by Ian Loe, Tactics Solutions',
+    });
+  });
+
+  app.get('/api/auth/config', (c) => {
+    return c.json({
+      turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? '1x00000000000000000000AA',
+    });
+  });
+
+  app.get('/api/auth/session', async (c) => {
+    const token = getCookie(c, SESSION_COOKIE_NAME);
+    const session = await verifySessionToken(token, c.env.SESSION_SIGNING_KEY ?? '');
+    if (!session) {
+      return c.json({ authenticated: false });
+    }
+    return c.json({ authenticated: true, expiresAt: session.exp });
+  });
+
+  app.post('/api/auth/login', async (c) => {
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = LoginBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json({ error: 'Invalid login payload' }, 400);
+    }
+
+    const db = drizzle(c.env.DB);
+    const clientIp = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? 'unknown';
+    const rateKey = await sha256Hex(`login:${clientIp}`);
+    const now = new Date();
+
+    const existingLimit = await db
+      .select()
+      .from(rateLimitEvents)
+      .where(eq(rateLimitEvents.key, rateKey))
+      .get();
+
+    if (existingLimit?.lockedUntil && new Date(existingLimit.lockedUntil) > now) {
+      return c.json(
+        { error: 'Too many failed attempts. Please try again later.' },
+        429,
+      );
+    }
+
+    const turnstileOk = await verifyTurnstileToken({
+      secret: c.env.TURNSTILE_SECRET ?? '',
+      token: parsed.data.turnstileToken,
+      remoteIp: clientIp === 'unknown' ? null : clientIp,
+      expectedAction: 'login',
+      expectedHostnames: parseAllowedHostnames(c.env.TURNSTILE_HOSTNAMES),
+    });
+
+    if (!turnstileOk.ok) {
+      return c.json({ error: 'Bot verification failed' }, 403);
+    }
+
+    const passwordValid = await verifyPassword(
+      parsed.data.password,
+      c.env.AUTH_PASSWORD_HASH ?? '',
+    );
+
+    if (!passwordValid) {
+      const nextAttempts = (existingLimit?.attempts ?? 0) + 1;
+      const lockedUntil =
+        nextAttempts >= MAX_FAILED_ATTEMPTS
+          ? new Date(now.getTime() + LOCKOUT_SECONDS * 1000).toISOString()
+          : null;
+
+      await db
+        .insert(rateLimitEvents)
+        .values({
+          key: rateKey,
+          attempts: nextAttempts,
+          lockedUntil,
+          updatedAt: now.toISOString(),
+        })
+        .onConflictDoUpdate({
+          target: rateLimitEvents.key,
+          set: {
+            attempts: nextAttempts,
+            lockedUntil,
+            updatedAt: now.toISOString(),
+          },
+        });
+
+      await db.insert(auditLogs).values({
+        id: crypto.randomUUID(),
+        modelId: null,
+        eventType: 'auth.login.fail',
+        actor: 'anonymous',
+        detailsJson: JSON.stringify({ attempts: nextAttempts }),
+        createdAt: now.toISOString(),
+      });
+
+      return c.json({ error: 'Invalid passphrase' }, 401);
+    }
+
+    await db.delete(rateLimitEvents).where(eq(rateLimitEvents.key, rateKey));
+
+    const sessionToken = await signSessionToken(c.env.SESSION_SIGNING_KEY ?? '');
+    const isHttps = new URL(c.req.url).protocol === 'https:';
+
+    setCookie(c, SESSION_COOKIE_NAME, sessionToken, {
+      httpOnly: true,
+      secure: isHttps,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: 8 * 60 * 60,
+    });
+
+    await db.insert(auditLogs).values({
+      id: crypto.randomUUID(),
+      modelId: null,
+      eventType: 'auth.login.ok',
+      actor: 'studio-user',
+      detailsJson: JSON.stringify({}),
+      createdAt: now.toISOString(),
+    });
+
+    return c.json({ authenticated: true });
+  });
+
+  app.post('/api/auth/logout', async (c) => {
+    deleteCookie(c, SESSION_COOKIE_NAME, { path: '/' });
+    return c.json({ authenticated: false });
+  });
+
+  app.use('/api/*', async (c, next) => {
+    const path = new URL(c.req.url).pathname;
+    if (
+      path === '/api/health' ||
+      path === '/api/auth/config' ||
+      path === '/api/auth/session' ||
+      path === '/api/auth/login' ||
+      path === '/api/auth/logout'
+    ) {
+      return next();
+    }
+
+    const token = getCookie(c, SESSION_COOKIE_NAME);
+    const session = await verifySessionToken(token, c.env.SESSION_SIGNING_KEY ?? '');
+    if (!session) {
+      return c.json({ error: 'Authentication required' }, 401);
+    }
+
+    return next();
+  });
+
+  app.get('/api/packs', (c) => {
+    const registry = loadBundledPacks();
+    return c.json({
+      packVersions: registry.packVersions,
+      packs: registry.packs,
+    });
+  });
+
+  app.get('/api/models', async (c) => {
+    const db = drizzle(c.env.DB);
+    const rows = await db
+      .select()
+      .from(models)
+      .orderBy(desc(models.updatedAt))
+      .all();
+    return c.json({ models: rows });
+  });
+
+  registerModelsRoutes(app);
+  registerPdfExportRoute(app);
+  registerAiRoutes(app);
+
+  app.all('*', async (c) => {
+    if (c.env.ASSETS) {
+      return c.env.ASSETS.fetch(c.req.raw);
+    }
+    return c.text('Not Found', 404);
+  });
+
+  return app;
+}
+
+const app = createApp();
+export default app;

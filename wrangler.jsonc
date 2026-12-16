@@ -1,0 +1,89 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "threat-modelling-studio",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "APP_ENV": "development",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGynm9MOSnSPIyNj",
+    "TURNSTILE_HOSTNAMES": "threat-model.tacticssolutions.app",
+    "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "threat-modelling-studio-db",
+      "database_id": "245696ea-5991-43ee-8ec3-75dc1a511894",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "env": {
+    "preview": {
+      "name": "threat-modelling-studio-preview",
+      "vars": {
+        "APP_ENV": "preview",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGynm9MOSnSPIyNj",
+        "TURNSTILE_HOSTNAMES": "threat-model.workers.dev",
+        "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "threat-modelling-studio-db-preview",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "drizzle"
+        }
+      ],
+      "ai": {
+        "binding": "AI"
+      },
+      "browser": {
+        "binding": "BROWSER"
+      }
+    },
+    "production": {
+      "name": "threat-modelling-studio",
+      "vars": {
+        "APP_ENV": "production",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGynm9MOSnSPIyNj",
+        "TURNSTILE_HOSTNAMES": "threat-model.tacticssolutions.app",
+        "AI_PROVIDER": "openrouter",
+        "OPENROUTER_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "threat-modelling-studio-db",
+          "database_id": "245696ea-5991-43ee-8ec3-75dc1a511894",
+          "migrations_dir": "drizzle"
+        }
+      ],
+      "ai": {
+        "binding": "AI"
+      },
+      "browser": {
+        "binding": "BROWSER"
+      }
+    }
+  }
+}

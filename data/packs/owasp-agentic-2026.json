@@ -1,0 +1,39 @@
+{
+  "id": "owasp-agentic-2026",
+  "name": "OWASP Top 10 for Agentic Applications (2026)",
+  "category": "catalogue",
+  "version": "2026",
+  "releasedAt": "2026-01-01",
+  "sourceUrl": "https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/",
+  "licence": "CC BY-SA 4.0 [UNVERIFIED]",
+  "paywalled": false,
+  "entries": [
+    {
+      "id": "ASI01:2026",
+      "code": "ASI01",
+      "year": 2026,
+      "title": "Agent Goal Hijack [UNVERIFIED]",
+      "description": "Subverting an autonomous agent's objectives via untrusted context or memory.",
+      "verified": false,
+      "tags": ["agentic", "maestro"]
+    },
+    {
+      "id": "ASI02:2026",
+      "code": "ASI02",
+      "year": 2026,
+      "title": "Tool Misuse and Exploitation [UNVERIFIED]",
+      "description": "Abusing connected tools or MCP servers beyond intended authorisation.",
+      "verified": false,
+      "tags": ["agentic", "mcp", "tool"]
+    },
+    {
+      "id": "ASI05:2026",
+      "code": "ASI05",
+      "year": 2026,
+      "title": "Memory and Context Poisoning [UNVERIFIED]",
+      "description": "Persisting adversarial state in agent memory or vector stores across sessions.",
+      "verified": false,
+      "tags": ["agentic", "memory"]
+    }
+  ]
+}

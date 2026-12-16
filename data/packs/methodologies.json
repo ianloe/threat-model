@@ -1,0 +1,68 @@
+{
+  "id": "methodologies-core",
+  "name": "Core Threat Modelling Methodologies",
+  "category": "methodology",
+  "version": "1.0.0",
+  "releasedAt": "2026-12-16",
+  "sourceUrl": "https://www.threatmodelingmanifesto.org/",
+  "licence": "CC BY-SA 4.0 [UNVERIFIED]",
+  "paywalled": false,
+  "entries": [
+    {
+      "id": "METHOD-STRIDE",
+      "code": "STRIDE",
+      "title": "STRIDE (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege)",
+      "description": "Element and interaction-based technical threat identification framework.",
+      "verified": true,
+      "tags": ["technical", "default"]
+    },
+    {
+      "id": "METHOD-PASTA",
+      "code": "PASTA",
+      "title": "PASTA (Process for Attack Simulation and Threat Analysis)",
+      "description": "Seven-stage risk-centric methodology aligning business objectives with technical attack simulation.",
+      "verified": true,
+      "tags": ["business-risk", "seven-stage"]
+    },
+    {
+      "id": "METHOD-LINDDUN",
+      "code": "LINDDUN",
+      "title": "LINDDUN Privacy Threat Modelling",
+      "description": "Privacy-focused threat modelling across Linking, Identifying, Non-repudiation, Detecting, Data Disclosure, Unawareness, and Non-compliance.",
+      "verified": true,
+      "tags": ["privacy", "pdpa"]
+    },
+    {
+      "id": "METHOD-MAESTRO",
+      "code": "MAESTRO",
+      "title": "MAESTRO Seven-Layer Agentic AI Framework",
+      "description": "CSA seven-layer and cross-layer threat modelling methodology for agentic and multi-agent AI systems.",
+      "verified": true,
+      "tags": ["ai", "agentic", "seven-layer"]
+    },
+    {
+      "id": "METHOD-ATTACK-TREE",
+      "code": "ATTACK_TREE",
+      "title": "Attack Trees and Kill Chains",
+      "description": "Goal-oriented decomposition of high-value adversary paths and chained preconditions.",
+      "verified": true,
+      "tags": ["adversarial", "high-value"]
+    },
+    {
+      "id": "METHOD-ABUSE-CASE",
+      "code": "ABUSE_CASE",
+      "title": "Abuse and Misuse Cases",
+      "description": "Business-logic and domain-specific misuse scenarios complementing technical catalogues.",
+      "verified": true,
+      "tags": ["business-logic"]
+    },
+    {
+      "id": "METHOD-DREAD",
+      "code": "DREAD",
+      "title": "DREAD (Subjective, Optional)",
+      "description": "Optional qualitative scoring heuristic; explicitly labelled as subjective and non-deterministic.",
+      "verified": true,
+      "tags": ["subjective", "optional"]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "singapore-governance-pack",
+  "name": "Singapore Regulatory & Guidance Pack",
+  "category": "singapore",
+  "version": "2026.1",
+  "releasedAt": "2026-12-16",
+  "sourceUrl": "https://www.csa.gov.sg/",
+  "licence": "Singapore Public Agency Terms",
+  "paywalled": false,
+  "entries": [
+    {
+      "id": "SG-PDPA-PROTECTION",
+      "code": "PDPA-Protection",
+      "title": "PDPA Protection Obligation [UNVERIFIED]",
+      "description": "Make reasonable security arrangements to prevent unauthorised access, collection, use, or disclosure of personal data.",
+      "verified": false,
+      "tags": ["pdpa", "privacy", "linddun"]
+    },
+    {
+      "id": "SG-CSA-AI-SEC",
+      "code": "CSA-AI-Sec",
+      "title": "CSA Guidelines on Securing AI Systems [UNVERIFIED]",
+      "description": "Secure AI lifecycle stages including data supply chain, model boundaries, and prompt/tool guardrails.",
+      "verified": false,
+      "tags": ["csa", "ai", "maestro"]
+    },
+    {
+      "id": "SG-MAS-TRM",
+      "code": "MAS-TRM",
+      "title": "MAS Technology Risk Management Guidelines [UNVERIFIED]",
+      "description": "Implement defence-in-depth, access governance, and cyber resilience for financial systems.",
+      "verified": false,
+      "tags": ["mas", "finance"]
+    },
+    {
+      "id": "SG-IMDA-AGENTIC",
+      "code": "IMDA-Agentic-AI",
+      "title": "IMDA Model AI Governance Framework for Agentic AI [UNVERIFIED]",
+      "description": "Bound agent autonomy, enforce human-in-the-loop approvals, and maintain auditability.",
+      "verified": false,
+      "tags": ["imda", "agentic"]
+    }
+  ]
+}

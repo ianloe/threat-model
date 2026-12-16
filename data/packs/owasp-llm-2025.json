@@ -1,0 +1,48 @@
+{
+  "id": "owasp-llm-2025",
+  "name": "OWASP Top 10 for LLM Applications (2025)",
+  "category": "catalogue",
+  "version": "2025",
+  "releasedAt": "2024-11-18",
+  "sourceUrl": "https://genai.owasp.org/llm-top-10/",
+  "licence": "CC BY-SA 4.0",
+  "paywalled": false,
+  "entries": [
+    {
+      "id": "LLM01:2025",
+      "code": "LLM01:2025",
+      "year": 2025,
+      "title": "Prompt Injection",
+      "description": "Manipulating an LLM via crafted inputs to alter behaviour or bypass instructions.",
+      "verified": true,
+      "tags": ["llm", "agentic", "injection"]
+    },
+    {
+      "id": "LLM02:2025",
+      "code": "LLM02:2025",
+      "year": 2025,
+      "title": "Sensitive Information Disclosure",
+      "description": "Unintended exposure of confidential data, PII, or system prompts through LLM responses.",
+      "verified": true,
+      "tags": ["llm", "privacy"]
+    },
+    {
+      "id": "LLM06:2025",
+      "code": "LLM06:2025",
+      "year": 2025,
+      "title": "Excessive Agency",
+      "description": "Granting an LLM-based system unchecked permissions, tools, or autonomy.",
+      "verified": true,
+      "tags": ["llm", "agentic"]
+    },
+    {
+      "id": "LLM08:2025",
+      "code": "LLM08:2025",
+      "year": 2025,
+      "title": "Vector and Embedding Weaknesses",
+      "description": "Poisoning, cross-tenant leakage, or access-control gaps in RAG vector stores.",
+      "verified": true,
+      "tags": ["llm", "rag", "vector"]
+    }
+  ]
+}

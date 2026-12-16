@@ -1,0 +1,57 @@
+{
+  "id": "owasp-top10-2025",
+  "name": "OWASP Top 10:2025",
+  "category": "catalogue",
+  "version": "2025",
+  "releasedAt": "2025-01-01",
+  "sourceUrl": "https://owasp.org/Top10/2025/",
+  "licence": "CC BY-SA 4.0",
+  "paywalled": false,
+  "entries": [
+    {
+      "id": "OWASP-A01-2025",
+      "code": "A01:2025",
+      "year": 2025,
+      "title": "Broken Access Control",
+      "description": "Failures enforcing policy so users cannot act outside their intended permissions.",
+      "verified": true,
+      "tags": ["access-control", "web", "api"]
+    },
+    {
+      "id": "OWASP-A03-2025",
+      "code": "A03:2025",
+      "year": 2025,
+      "title": "Software Supply Chain Failures",
+      "description": "Risks from compromised dependencies, build pipelines, or distribution integrity.",
+      "verified": true,
+      "tags": ["supply-chain", "dependencies"]
+    },
+    {
+      "id": "OWASP-A05-2025",
+      "code": "A05:2025",
+      "year": 2025,
+      "title": "Injection",
+      "description": "Untrusted data interpreted as commands or queries across SQL, OS, or template engines.",
+      "verified": true,
+      "tags": ["injection", "sanitisation"]
+    },
+    {
+      "id": "OWASP-A07-2025",
+      "code": "A07:2025",
+      "year": 2025,
+      "title": "Authentication Failures",
+      "description": "Weaknesses in identity verification, credential handling, or session management.",
+      "verified": true,
+      "tags": ["authentication", "session"]
+    },
+    {
+      "id": "OWASP-A09-2025",
+      "code": "A09:2025",
+      "year": 2025,
+      "title": "Security Logging and Alerting Failures",
+      "description": "Insufficient audit logging, monitoring, or alerting to detect and investigate abuse.",
+      "verified": true,
+      "tags": ["logging", "monitoring"]
+    }
+  ]
+}
