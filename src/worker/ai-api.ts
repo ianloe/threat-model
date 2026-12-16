@@ -18,6 +18,7 @@ const AnalyseRequestSchema = z.object({
 
 const AcceptSuggestionSchema = z.object({
   suggestionId: z.string().min(1),
+  threatIds: z.array(z.string().min(1)).min(1, 'Select at least one linked threat'),
 });
 
 const DAILY_AI_LIMIT = 50;
@@ -243,23 +244,123 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
     }
 
     const db = drizzle(c.env.DB);
-    const row = await db
+    const analysisRow = await db
       .select()
       .from(aiAnalyses)
       .where(eq(aiAnalyses.id, analysisId))
       .get();
-    if (!row) {
+    if (!analysisRow) {
       return c.json({ error: 'Analysis not found' }, 404);
     }
 
-    const accepted = new Set<string>(JSON.parse(row.acceptedIdsJson) as string[]);
+    const modelRow = await db
+      .select()
+      .from(models)
+      .where(eq(models.id, analysisRow.modelId))
+      .get();
+    if (!modelRow || !modelRow.currentVersionId) {
+      return c.json({ error: 'Parent threat model not found' }, 404);
+    }
+
+    const currentVersion = await db
+      .select()
+      .from(modelVersions)
+      .where(eq(modelVersions.id, modelRow.currentVersionId))
+      .get();
+    if (!currentVersion?.contentJson) {
+      return c.json({ error: 'Current model version unavailable' }, 404);
+    }
+
+    const parsedResult = JSON.parse(analysisRow.resultJson) as {
+      actionPlan?: Array<{
+        id: string;
+        title: string;
+        recommendation?: string;
+      }>;
+    };
+    const suggestion = parsedResult.actionPlan?.find(
+      (item) => item.id === parsed.data.suggestionId,
+    );
+    if (!suggestion) {
+      return c.json({ error: 'Suggestion not found in analysis' }, 404);
+    }
+
+    const modelDoc = JSON.parse(currentVersion.contentJson) as ThreatModel;
+    const validThreatIds = new Set(modelDoc.threats.map((t) => t.id));
+    const linkedThreatIds = parsed.data.threatIds.filter((tid) => validThreatIds.has(tid));
+    if (linkedThreatIds.length === 0) {
+      return c.json({ error: 'At least one valid linked threat ID is required' }, 400);
+    }
+
+    const now = new Date().toISOString();
+    const newControl = {
+      id: `ctrl-ai-${crypto.randomUUID().slice(0, 8)}`,
+      threatIds: linkedThreatIds,
+      title: suggestion.title,
+      description: suggestion.recommendation ?? '',
+      owner: modelDoc.metadata.authorName,
+      dueDate: '',
+      status: 'planned' as const,
+      requirementRef: 'AI-SUGGESTION',
+      verificationTest: '',
+      evidenceRef: `Accepted from AI analysis ${analysisId}`,
+    };
+
+    const updatedModel: ThreatModel = {
+      ...modelDoc,
+      metadata: {
+        ...modelDoc.metadata,
+        updatedAt: now,
+      },
+      controls: [...modelDoc.controls, newControl],
+    };
+
+    const nextContent = JSON.stringify(updatedModel);
+    const contentHash = await sha256Hex(nextContent);
+    const nextVersionId = crypto.randomUUID();
+    const nextVersionNumber = currentVersion.versionNumber + 1;
+
+    const accepted = new Set<string>(JSON.parse(analysisRow.acceptedIdsJson) as string[]);
     accepted.add(parsed.data.suggestionId);
+    const acceptedList = Array.from(accepted);
 
-    await db
-      .update(aiAnalyses)
-      .set({ acceptedIdsJson: JSON.stringify(Array.from(accepted)) })
-      .where(eq(aiAnalyses.id, analysisId));
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        'UPDATE ai_analyses SET accepted_ids_json = ? WHERE id = ?',
+      ).bind(JSON.stringify(acceptedList), analysisId),
+      c.env.DB.prepare(
+        'INSERT INTO model_versions (id, model_id, version_number, content_json, r2_key, content_hash, change_summary, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(
+        nextVersionId,
+        modelRow.id,
+        nextVersionNumber,
+        nextContent,
+        null,
+        contentHash,
+        `Accepted AI control: ${suggestion.title}`,
+        modelDoc.metadata.authorName,
+        now,
+      ),
+      c.env.DB.prepare(
+        'UPDATE models SET current_version_id = ?, updated_at = ? WHERE id = ?',
+      ).bind(nextVersionId, now, modelRow.id),
+      c.env.DB.prepare(
+        'INSERT INTO audit_logs (id, model_id, event_type, actor, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).bind(
+        crypto.randomUUID(),
+        modelRow.id,
+        'ai.suggestion_accepted',
+        modelDoc.metadata.authorName,
+        JSON.stringify({ analysisId, suggestionId: suggestion.id, controlId: newControl.id, threatIds: linkedThreatIds }),
+        now,
+      ),
+    ]);
 
-    return c.json({ acceptedIds: Array.from(accepted) });
+    return c.json({
+      acceptedIds: acceptedList,
+      control: newControl,
+      versionNumber: nextVersionNumber,
+      model: updatedModel,
+    });
   });
 }

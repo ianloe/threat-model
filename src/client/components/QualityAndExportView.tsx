@@ -220,13 +220,31 @@ export function QualityAndExportView({
             </button>
             <button
               type="button"
-              onClick={() =>
-                downloadTextFile(
-                  `${model.metadata.slug}.json`,
-                  exportModelJson(model),
-                  'application/json',
-                )
-              }
+              onClick={() => {
+                void (async () => {
+                  let hydrated = model;
+                  try {
+                    const res = await fetch(`/api/models/${model.metadata.id}`);
+                    if (res.ok) {
+                      const data = (await res.json()) as { model?: ThreatModel };
+                      if (data.model) {
+                        hydrated = {
+                          ...model,
+                          aiAnalyses: data.model.aiAnalyses,
+                          auditHistory: data.model.auditHistory,
+                        };
+                      }
+                    }
+                  } catch {
+                    // Fall back to in-memory model if offline
+                  }
+                  downloadTextFile(
+                    `${model.metadata.slug}.json`,
+                    exportModelJson(hydrated),
+                    'application/json',
+                  );
+                })();
+              }}
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -269,13 +287,31 @@ export function QualityAndExportView({
             </button>
             <button
               type="button"
-              onClick={() =>
-                downloadTextFile(
-                  `${model.metadata.slug}.md`,
-                  exportMarkdown(model),
-                  'text/markdown',
-                )
-              }
+              onClick={() => {
+                void (async () => {
+                  let hydrated = model;
+                  try {
+                    const res = await fetch(`/api/models/${model.metadata.id}`);
+                    if (res.ok) {
+                      const data = (await res.json()) as { model?: ThreatModel };
+                      if (data.model) {
+                        hydrated = {
+                          ...model,
+                          aiAnalyses: data.model.aiAnalyses,
+                          auditHistory: data.model.auditHistory,
+                        };
+                      }
+                    }
+                  } catch {
+                    // Fall back to in-memory model if offline
+                  }
+                  downloadTextFile(
+                    `${model.metadata.slug}.md`,
+                    exportMarkdown(hydrated),
+                    'text/markdown',
+                  );
+                })();
+              }}
               className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
             >
               Markdown

@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { Env } from './types';
 import { auditLogs, models, modelVersions } from '../db/schema';
 import { buildPdfHtml } from '../shared/exporters';
+import { attachHistoryAndAnalyses } from './models-api';
 import type { ThreatModel } from '../shared/model-schema';
 
 interface BrowserRunPage {
@@ -18,27 +19,46 @@ interface BrowserRunInstance {
   close: () => Promise<void>;
 }
 
+export async function buildPdfHtmlForModelId(
+  db: ReturnType<typeof drizzle>,
+  id: string,
+): Promise<{ html: string; slug: string; authorName: string; versionNumber: number } | null> {
+  const row = await db.select().from(models).where(eq(models.id, id)).get();
+  if (!row || !row.currentVersionId) {
+    return null;
+  }
+
+  const version = await db
+    .select()
+    .from(modelVersions)
+    .where(eq(modelVersions.id, row.currentVersionId))
+    .get();
+
+  if (!version?.contentJson) {
+    return null;
+  }
+
+  const parsedModel = JSON.parse(version.contentJson) as ThreatModel;
+  const model = await attachHistoryAndAnalyses(db, id, parsedModel);
+  const html = buildPdfHtml(model);
+  return {
+    html,
+    slug: model.metadata.slug,
+    authorName: model.metadata.authorName,
+    versionNumber: version.versionNumber,
+  };
+}
+
 export function registerPdfExportRoute(app: Hono<{ Bindings: Env }>) {
   app.post('/api/models/:id/export/pdf', async (c) => {
     const id = c.req.param('id');
     const db = drizzle(c.env.DB);
-    const row = await db.select().from(models).where(eq(models.id, id)).get();
-    if (!row || !row.currentVersionId) {
+    const built = await buildPdfHtmlForModelId(db, id);
+    if (!built) {
       return c.json({ error: 'Model not found' }, 404);
     }
 
-    const version = await db
-      .select()
-      .from(modelVersions)
-      .where(eq(modelVersions.id, row.currentVersionId))
-      .get();
-
-    if (!version?.contentJson) {
-      return c.json({ error: 'Model version unavailable' }, 404);
-    }
-
-    const model = JSON.parse(version.contentJson) as ThreatModel;
-    const html = buildPdfHtml(model);
+    const { html, slug, authorName, versionNumber } = built;
 
     if (!c.env.BROWSER) {
       return c.json({ error: 'Browser Run binding is not available in this environment' }, 503);
@@ -69,8 +89,8 @@ export function registerPdfExportRoute(app: Hono<{ Bindings: Env }>) {
         id: crypto.randomUUID(),
         modelId: id,
         eventType: 'export.pdf',
-        actor: model.metadata.authorName,
-        detailsJson: JSON.stringify({ versionNumber: version.versionNumber }),
+        actor: authorName,
+        detailsJson: JSON.stringify({ versionNumber }),
         createdAt: new Date().toISOString(),
       });
 
@@ -78,7 +98,7 @@ export function registerPdfExportRoute(app: Hono<{ Bindings: Env }>) {
         status: 200,
         headers: {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="${model.metadata.slug}.pdf"`,
+          'Content-Disposition': `attachment; filename="${slug}.pdf"`,
         },
       });
     } finally {

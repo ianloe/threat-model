@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Env } from './types';
 import { aiAnalyses, auditLogs, models, modelVersions } from '../db/schema';
@@ -26,6 +26,57 @@ function slugify(input: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
   return base || 'threat-model';
+}
+
+export async function attachHistoryAndAnalyses(
+  db: ReturnType<typeof drizzle>,
+  modelId: string,
+  model: ThreatModel,
+): Promise<ThreatModel> {
+  const [aiRows, auditRows] = await Promise.all([
+    db
+      .select()
+      .from(aiAnalyses)
+      .where(eq(aiAnalyses.modelId, modelId))
+      .orderBy(asc(aiAnalyses.createdAt))
+      .all(),
+    db
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.modelId, modelId))
+      .orderBy(asc(auditLogs.createdAt))
+      .all(),
+  ]);
+
+  const hydratedAi = aiRows.map((r) => {
+    const parsed = JSON.parse(r.resultJson) as Record<string, unknown>;
+    return {
+      id: r.id,
+      aiModel: r.aiModel,
+      provider: r.provider,
+      inputHash: r.inputHash,
+      isStale: Boolean(r.isStale),
+      acceptedIds: JSON.parse(r.acceptedIdsJson) as string[],
+      createdAt: r.createdAt,
+      ...parsed,
+    };
+  });
+
+  const dbAudit = auditRows.map((r) => ({
+    timestamp: r.createdAt,
+    actor: r.actor,
+    event: r.eventType,
+    detail: r.detailsJson,
+  }));
+
+  const mergedAudit =
+    dbAudit.length > 0 ? dbAudit : model.auditHistory;
+
+  return {
+    ...model,
+    aiAnalyses: hydratedAi.length > 0 ? hydratedAi : model.aiAnalyses,
+    auditHistory: mergedAudit,
+  };
 }
 
 export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
@@ -197,8 +248,13 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       return res.diagram;
     });
 
+    const hydrated = await attachHistoryAndAnalyses(db, id, {
+      ...parsedModel,
+      diagrams: repairedDiagrams,
+    });
+
     return c.json({
-      model: { ...parsedModel, diagrams: repairedDiagrams },
+      model: hydrated,
       versionNumber: version.versionNumber,
       versions: versionsList,
       repairedWarnings,

@@ -32,6 +32,7 @@ import {
   Route,
   Trash2,
 } from 'lucide-react';
+import { renderDiagramSvg } from '../../shared/exporters';
 import type {
   DfdEdge,
   DfdNode,
@@ -463,19 +464,52 @@ function DiagramEditorInner({
   }
 
   function exportSvg() {
-    const svgEl = wrapperRef.current?.querySelector('.react-flow__viewport')?.closest('svg');
-    const serializer = new XMLSerializer();
-    let content = svgEl
-      ? serializer.serializeToString(svgEl)
-      : `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><text x="20" y="40">${activeDiagram?.name ?? 'Diagram'}</text></svg>`;
-    content = content.replace(/<script[\s\S]*?<\/script>/gi, '');
+    if (!activeDiagram) return;
+    const content = renderDiagramSvg(activeDiagram, model).replace(/<script[\s\S]*?<\/script>/gi, '');
     const blob = new Blob([content], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${model.metadata.slug}-${activeDiagram?.id ?? 'diagram'}.svg`;
+    a.download = `${model.metadata.slug}-${activeDiagram.id}.svg`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function exportPng() {
+    if (!activeDiagram) return;
+    const svgContent = renderDiagramSvg(activeDiagram, model).replace(/<script[\s\S]*?<\/script>/gi, '');
+    const svgBlob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+    const svgUrl = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2;
+      const width = Math.max(800, img.naturalWidth || 960);
+      const height = Math.max(450, img.naturalHeight || 540);
+      const canvas = document.createElement('canvas');
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = `${model.metadata.slug}-${activeDiagram.id}.png`;
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+        }, 'image/png');
+      }
+      URL.revokeObjectURL(svgUrl);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(svgUrl);
+    };
+    img.src = svgUrl;
   }
 
   async function handleCompareLatestVersion() {
@@ -644,6 +678,14 @@ function DiagramEditorInner({
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             SVG
+          </button>
+          <button
+            type="button"
+            onClick={exportPng}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            PNG
           </button>
           <button
             type="button"

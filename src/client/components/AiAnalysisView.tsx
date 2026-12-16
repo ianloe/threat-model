@@ -51,6 +51,9 @@ export function AiAnalysisView({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const [showPayload, setShowPayload] = useState(false);
+  const [selectedThreatsBySuggestion, setSelectedThreatsBySuggestion] = useState<
+    Record<string, string[]>
+  >({});
 
   const widgetContainerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | undefined>(undefined);
@@ -138,33 +141,43 @@ export function AiAnalysisView({
     analysisId: string,
     item: AiAnalysisOutput['actionPlan'][number],
   ) {
+    const threatIds = selectedThreatsBySuggestion[item.id] ?? [];
+    if (threatIds.length === 0) {
+      setError('Select at least one linked threat before accepting an AI suggestion.');
+      return;
+    }
+
+    setError('');
     const res = await fetch(`/api/ai/analyses/${analysisId}/accept`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ suggestionId: item.id }),
+      body: JSON.stringify({ suggestionId: item.id, threatIds }),
     });
-    if (!res.ok) return;
-
-    const newControl: ControlItem = {
-      id: `ctrl-ai-${crypto.randomUUID().slice(0, 8)}`,
-      threatIds: [],
-      title: item.title,
-      description: item.recommendation,
-      owner: model.metadata.authorName,
-      dueDate: '',
-      status: 'planned',
-      requirementRef: 'AI-SUGGESTION',
-      verificationTest: '',
-      evidenceRef: `Accepted from AI analysis ${analysisId}`,
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      acceptedIds?: string[];
+      control?: ControlItem;
+      model?: ThreatModel;
     };
+    if (!res.ok) {
+      setError(body.error ?? 'Failed to accept AI suggestion.');
+      return;
+    }
 
-    onChangeModel({
-      ...model,
-      controls: [...model.controls, newControl],
-    });
+    if (body.model) {
+      onChangeModel(body.model);
+    } else if (body.control) {
+      onChangeModel({
+        ...model,
+        controls: [...model.controls, body.control],
+      });
+    }
+
     setAnalyses((prev) =>
       prev.map((a) =>
-        a.id === analysisId ? { ...a, acceptedIds: [...a.acceptedIds, item.id] } : a,
+        a.id === analysisId
+          ? { ...a, acceptedIds: body.acceptedIds ?? [...a.acceptedIds, item.id] }
+          : a,
       ),
     );
   }
@@ -274,35 +287,143 @@ export function AiAnalysisView({
             <p className="mt-1 leading-relaxed text-slate-300">{a.result.summary}</p>
           </div>
 
+          {a.result.topRisks.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="font-semibold text-white">Top Risks</h3>
+              <ul className="space-y-2">
+                {a.result.topRisks.map((risk, idx) => (
+                  <li
+                    key={`${risk.title}-${idx}`}
+                    className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-white">{risk.title}</span>
+                      <span className="rounded bg-rose-950 px-2 py-0.5 uppercase text-rose-200">
+                        {risk.severity}
+                      </span>
+                    </div>
+                    {risk.attackChain && (
+                      <p className="mt-1 text-slate-300">{risk.attackChain}</p>
+                    )}
+                    {risk.citedIds.length > 0 && (
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        Cited IDs: {risk.citedIds.join(', ')}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {a.result.coverageGaps.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="font-semibold text-white">Coverage Gaps</h3>
+              <ul className="space-y-2">
+                {a.result.coverageGaps.map((gap, idx) => (
+                  <li
+                    key={`${gap.gap}-${idx}`}
+                    className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                  >
+                    <div className="font-semibold text-white">{gap.gap}</div>
+                    {gap.recommendation && (
+                      <p className="mt-0.5 text-slate-300">{gap.recommendation}</p>
+                    )}
+                    {gap.citedIds.length > 0 && (
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        Cited IDs: {gap.citedIds.join(', ')}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {a.result.contradictions.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="font-semibold text-white">Contradictions & Unsupported Ratings</h3>
+              <ul className="space-y-2">
+                {a.result.contradictions.map((c, idx) => (
+                  <li
+                    key={`${c.issue}-${idx}`}
+                    className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                  >
+                    <div className="font-semibold text-amber-200">{c.issue}</div>
+                    {c.detail && <p className="mt-0.5 text-slate-300">{c.detail}</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {a.result.actionPlan.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-semibold text-white">Prioritised Action Plan</h3>
+              {model.threats.length === 0 && (
+                <p className="text-amber-300">
+                  Add or generate at least one threat before accepting an AI suggestion as a linked control.
+                </p>
+              )}
               {a.result.actionPlan.map((item) => {
                 const accepted = a.acceptedIds.includes(item.id);
+                const selectedIds = selectedThreatsBySuggestion[item.id] ?? [];
                 return (
                   <div
                     key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                    className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3"
                   >
-                    <div>
-                      <div className="font-semibold text-white">
-                        {item.title} (Effort: {item.effort}, Risk Reduction: {item.riskReduction})
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="font-semibold text-white">
+                          {item.title} (Effort: {item.effort}, Risk Reduction: {item.riskReduction})
+                        </div>
+                        <p className="mt-0.5 text-slate-400">{item.recommendation}</p>
                       </div>
-                      <p className="mt-0.5 text-slate-400">{item.recommendation}</p>
+                      {accepted ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-300">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Accepted
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={selectedIds.length === 0}
+                          onClick={() => void handleAcceptSuggestion(a.id, item)}
+                          className="rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Accept into Model
+                        </button>
+                      )}
                     </div>
-                    {accepted ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-300">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Accepted
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void handleAcceptSuggestion(a.id, item)}
-                        className="rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-500"
-                      >
-                        Accept into Model
-                      </button>
+                    {!accepted && model.threats.length > 0 && (
+                      <div className="border-t border-slate-800 pt-2">
+                        <label
+                          htmlFor={`link-threats-${item.id}`}
+                          className="block text-[11px] font-medium text-slate-300"
+                        >
+                          Link to threat(s) (required before accepting):
+                        </label>
+                        <select
+                          id={`link-threats-${item.id}`}
+                          multiple
+                          value={selectedIds}
+                          onChange={(e) => {
+                            const chosen = Array.from(e.target.selectedOptions).map((o) => o.value);
+                            setSelectedThreatsBySuggestion((prev) => ({
+                              ...prev,
+                              [item.id]: chosen,
+                            }));
+                          }}
+                          className="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-xs text-slate-100"
+                        >
+                          {model.threats.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.id}: {t.title} ({t.severity})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     )}
                   </div>
                 );
