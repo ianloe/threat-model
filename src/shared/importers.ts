@@ -1,4 +1,4 @@
-import type { DfdEdge, DfdNode, NodeKind } from './model-schema';
+import type { DfdEdge, DfdNode, Diagram, NodeKind } from './model-schema';
 import { computeBoundaryCrossings } from './diagram-lint';
 
 export type ImportFormat =
@@ -359,4 +359,46 @@ export function previewDiagramImport(format: ImportFormat, rawContent: string): 
     case 'cyclonedx':
       return parseCycloneDx(rawContent);
   }
+}
+
+export function mergeImportedDiagram(existing: Diagram, preview: ImportPreview): Diagram {
+  const existingNodeIds = new Set(existing.nodes.map((n) => n.id));
+  const existingEdgeIds = new Set(existing.edges.map((e) => e.id));
+  const nodeIdMap = new Map<string, string>();
+
+  const nextNodes: DfdNode[] = preview.nodes.map((n) => {
+    let nextId = n.id;
+    while (existingNodeIds.has(nextId)) {
+      nextId = `${n.id}-${crypto.randomUUID().slice(0, 6)}`;
+    }
+    existingNodeIds.add(nextId);
+    nodeIdMap.set(n.id, nextId);
+    return { ...n, id: nextId };
+  });
+
+  const remappedNodes = nextNodes.map((n) =>
+    n.parentId ? { ...n, parentId: nodeIdMap.get(n.parentId) ?? n.parentId } : n,
+  );
+
+  const remappedEdges: DfdEdge[] = preview.edges.map((e) => {
+    let nextId = e.id;
+    while (existingEdgeIds.has(nextId)) {
+      nextId = `${e.id}-${crypto.randomUUID().slice(0, 6)}`;
+    }
+    existingEdgeIds.add(nextId);
+    return {
+      ...e,
+      id: nextId,
+      source: nodeIdMap.get(e.source) ?? e.source,
+      target: nodeIdMap.get(e.target) ?? e.target,
+    };
+  });
+
+  const mergedNodes = [...existing.nodes, ...remappedNodes];
+  const mergedEdges = computeBoundaryCrossings(mergedNodes, [...existing.edges, ...remappedEdges]);
+  return {
+    ...existing,
+    nodes: mergedNodes,
+    edges: mergedEdges,
+  };
 }

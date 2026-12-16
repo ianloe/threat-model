@@ -12,6 +12,7 @@
       "id": "ASI01:2026",
       "code": "ASI01",
       "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
       "title": "Agent Goal Hijack [UNVERIFIED]",
       "description": "Subverting an autonomous agent's objectives via untrusted context or memory.",
       "verified": false,
@@ -21,19 +22,91 @@
       "id": "ASI02:2026",
       "code": "ASI02",
       "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
       "title": "Tool Misuse and Exploitation [UNVERIFIED]",
       "description": "Abusing connected tools or MCP servers beyond intended authorisation.",
       "verified": false,
       "tags": ["agentic", "mcp", "tool"]
     },
     {
+      "id": "ASI03:2026",
+      "code": "ASI03",
+      "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
+      "title": "Identity and Privilege Abuse [UNVERIFIED]",
+      "description": "Confused-deputy or over-scoped credential delegation across agentic workflows.",
+      "verified": false,
+      "tags": ["agentic", "identity"]
+    },
+    {
+      "id": "ASI04:2026",
+      "code": "ASI04",
+      "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
+      "title": "Agentic Supply Chain Vulnerabilities [UNVERIFIED]",
+      "description": "Poisoned MCP servers, untrusted tool manifests, or compromised agent skills.",
+      "verified": false,
+      "tags": ["agentic", "mcp", "supply-chain"]
+    },
+    {
       "id": "ASI05:2026",
       "code": "ASI05",
       "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
       "title": "Memory and Context Poisoning [UNVERIFIED]",
       "description": "Persisting adversarial state in agent memory or vector stores across sessions.",
       "verified": false,
       "tags": ["agentic", "memory"]
+    },
+    {
+      "id": "ASI06:2026",
+      "code": "ASI06",
+      "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
+      "title": "Insecure Inter-Agent Communication [UNVERIFIED]",
+      "description": "Spoofed, unauthenticated, or tampered messages between collaborating agents.",
+      "verified": false,
+      "tags": ["agentic", "multi-agent"]
+    },
+    {
+      "id": "ASI07:2026",
+      "code": "ASI07",
+      "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
+      "title": "Unexpected Code Execution [UNVERIFIED]",
+      "description": "Unsandboxed code or shell execution triggered by agent tool calls.",
+      "verified": false,
+      "tags": ["agentic", "tool"]
+    },
+    {
+      "id": "ASI08:2026",
+      "code": "ASI08",
+      "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
+      "title": "Cascading Failures [UNVERIFIED]",
+      "description": "Runaway loops or propagated errors amplifying impact across multi-agent graphs.",
+      "verified": false,
+      "tags": ["agentic", "availability"]
+    },
+    {
+      "id": "ASI09:2026",
+      "code": "ASI09",
+      "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
+      "title": "Human-Agent Trust Exploitation [UNVERIFIED]",
+      "description": "Manipulating approval prompts or summaries to trick human reviewers into unsafe sign-off.",
+      "verified": false,
+      "tags": ["agentic", "human-in-the-loop"]
+    },
+    {
+      "id": "ASI10:2026",
+      "code": "ASI10",
+      "year": 2026,
+      "source": "OWASP Top 10 for Agentic Applications (2026)",
+      "title": "Rogue Agents [UNVERIFIED]",
+      "description": "Autonomous agents operating outside governance boundaries or audit controls.",
+      "verified": false,
+      "tags": ["agentic", "governance"]
     }
   ]
 }

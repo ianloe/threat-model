@@ -328,27 +328,28 @@ export function ThreatsAndRiskView({ model, onChange }: ThreatsAndRiskViewProps)
                 </div>
 
                 {selectedThreat.treatment.decision === 'accept' && (
-                  <div className="grid gap-3 rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 md:grid-cols-3">
-                    <input
-                      placeholder="Approver name"
-                      value={selectedThreat.treatment.acceptance?.approverName ?? ''}
-                      onChange={(e) =>
-                        updateThreat({
-                          ...selectedThreat,
-                          treatment: {
-                            decision: 'accept',
-                            acceptance: {
-                              approverName: e.target.value,
-                              rationale: selectedThreat.treatment.acceptance?.rationale ?? '',
-                              expiresAt: selectedThreat.treatment.acceptance?.expiresAt ?? '',
+                  <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-950/20 p-3">
+                    <div className="grid gap-3 md:grid-cols-3">
+                      <input
+                        placeholder="Approver name (must differ from author)"
+                        value={selectedThreat.treatment.acceptance?.approverName ?? ''}
+                        onChange={(e) =>
+                          updateThreat({
+                            ...selectedThreat,
+                            treatment: {
+                              decision: 'accept',
+                              acceptance: {
+                                approverName: e.target.value,
+                                rationale: selectedThreat.treatment.acceptance?.rationale ?? '',
+                                expiresAt: selectedThreat.treatment.acceptance?.expiresAt ?? '',
+                              },
                             },
-                          },
-                        })
-                      }
-                      className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
-                    />
-                    <input
-                      placeholder="Acceptance rationale"
+                          })
+                        }
+                        className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                      />
+                      <input
+                        placeholder="Acceptance rationale"
                       value={selectedThreat.treatment.acceptance?.rationale ?? ''}
                       onChange={(e) =>
                         updateThreat({
@@ -384,6 +385,13 @@ export function ThreatsAndRiskView({ model, onChange }: ThreatsAndRiskViewProps)
                       }
                       className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
                     />
+                    </div>
+                    {(selectedThreat.treatment.acceptance?.approverName ?? '').trim().toLowerCase() ===
+                      model.metadata.authorName.trim().toLowerCase() && (
+                      <p className="text-xs text-rose-300">
+                        Approver must be a different person from the model author ({model.metadata.authorName}).
+                      </p>
+                    )}
                   </div>
                 )}
 

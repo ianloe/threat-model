@@ -10,7 +10,7 @@ import {
   verifyPassword,
   verifySessionToken,
 } from './crypto';
-import { parseAllowedHostnames, verifyTurnstileToken } from './turnstile';
+import { isTurnstileTestKey, parseAllowedHostnames, verifyTurnstileToken } from './turnstile';
 import { csrfOriginMiddleware, securityHeadersMiddleware } from './security';
 import { auditLogs, models, rateLimitEvents, revokedSessions } from '../db/schema';
 import { loadBundledPacks } from '../packs/loader';
@@ -42,8 +42,11 @@ export function createApp() {
   });
 
   app.get('/api/auth/config', (c) => {
+    const isProd = c.env.APP_ENV === 'production';
     return c.json({
-      turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? '1x00000000000000000000AA',
+      turnstileSiteKey: isProd
+        ? (c.env.TURNSTILE_SITE_KEY ?? '')
+        : (c.env.TURNSTILE_SITE_KEY ?? '1x00000000000000000000AA'),
     });
   });
 
@@ -92,12 +95,24 @@ export function createApp() {
       );
     }
 
+    const isProd = c.env.APP_ENV === 'production';
+    const turnstileSecret =
+      c.env.TURNSTILE_SECRET ?? (isProd ? '' : '1x0000000000000000000000000000000AA');
+    if (
+      isProd &&
+      (isTurnstileTestKey(turnstileSecret) || isTurnstileTestKey(c.env.TURNSTILE_SITE_KEY ?? ''))
+    ) {
+      return c.json({ error: 'Turnstile test keys are forbidden in production.' }, 503);
+    }
+
     const turnstileOk = await verifyTurnstileToken({
-      secret: c.env.TURNSTILE_SECRET ?? '',
+      secret: turnstileSecret,
       token: parsed.data.turnstileToken,
       remoteIp: clientIp === 'unknown' ? null : clientIp,
       expectedAction: 'login',
-      expectedHostnames: parseAllowedHostnames(c.env.TURNSTILE_HOSTNAMES),
+      expectedHostnames: parseAllowedHostnames(
+        c.env.TURNSTILE_HOSTNAMES ?? (isProd ? '' : 'localhost,127.0.0.1'),
+      ),
     });
 
     if (!turnstileOk.ok) {

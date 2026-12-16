@@ -66,6 +66,10 @@ export async function verifyTurnstileToken(input: TurnstileCheckInput): Promise<
   }
 }
 
+export function isTurnstileTestKey(key: string): boolean {
+  return /^[123]x0000/i.test(key.trim());
+}
+
 export function parseAllowedHostnames(raw: string | undefined): Set<string> {
   return new Set(
     (raw ?? '')

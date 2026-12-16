@@ -22,7 +22,21 @@ export interface PackRegistry {
 }
 
 export function loadBundledPacks(rawPacks: unknown[] = RAW_PACKS): PackRegistry {
-  const packs = rawPacks.map((raw) => DataPackSchema.parse(raw));
+  const packs = rawPacks.map((raw) => {
+    const parsed = DataPackSchema.parse(raw);
+    const defaultYear =
+      Number(parsed.version.match(/\b(19|20)\d{2}\b/)?.[0]) ||
+      Number(parsed.releasedAt.match(/\b(19|20)\d{2}\b/)?.[0]) ||
+      2025;
+    return {
+      ...parsed,
+      entries: parsed.entries.map((entry) => ({
+        ...entry,
+        year: entry.year ?? defaultYear,
+        source: entry.source ?? parsed.name,
+      })),
+    };
+  });
   const packVersions: Record<string, string> = {};
   for (const pack of packs) {
     packVersions[pack.id] = pack.version;

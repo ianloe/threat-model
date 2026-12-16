@@ -11,8 +11,7 @@ import { getWorkedSampleModels } from '../shared/sample-models';
 import { loadBundledPacks } from '../packs/loader';
 import { sha256Hex } from './crypto';
 
-const MAX_MODEL_BYTES = 5 * 1024 * 1024;
-const D1_ROW_SOFT_LIMIT = 1_500_000;
+const MAX_MODEL_BYTES = 1_800_000;
 
 const CreateModelRequestSchema = z.object({
   title: z.string().min(1).max(200),
@@ -216,12 +215,7 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       return c.json({ error: 'Model version not found' }, 404);
     }
 
-    let contentText = version.contentJson;
-    if (!contentText && version.r2Key && c.env.R2) {
-      const obj = await c.env.R2.get(version.r2Key);
-      contentText = obj ? await obj.text() : null;
-    }
-
+    const contentText = version.contentJson;
     if (!contentText) {
       return c.json({ error: 'Model content unavailable' }, 404);
     }
@@ -330,11 +324,7 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       );
     }
 
-    let prevContentText = latestVersion?.contentJson ?? null;
-    if (!prevContentText && latestVersion?.r2Key && c.env.R2) {
-      const prevObj = await c.env.R2.get(latestVersion.r2Key);
-      prevContentText = prevObj ? await prevObj.text() : null;
-    }
+    const prevContentText = latestVersion?.contentJson ?? null;
 
     let nextIsStale = existing.isStale;
     let nextStatus = parsed.data.model.metadata.status;
@@ -389,15 +379,10 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
     const contentHash = await sha256Hex(serialised);
     const versionId = crypto.randomUUID();
 
-    let contentJson: string | null = serialised;
-    let r2Key: string | null = null;
-    if (new TextEncoder().encode(serialised).byteLength > D1_ROW_SOFT_LIMIT) {
-      if (!c.env.R2) {
-        return c.json({ error: 'Model exceeds D1 row limit and R2 overflow is not configured' }, 413);
-      }
-      r2Key = `models/${id}/v${nextVersionNum}.json`;
-      await c.env.R2.put(r2Key, serialised);
-      contentJson = null;
+    const contentJson = serialised;
+    const r2Key: string | null = null;
+    if (new TextEncoder().encode(serialised).byteLength > MAX_MODEL_BYTES) {
+      return c.json({ error: 'Model exceeds D1 1.8 MB version size limit' }, 413);
     }
 
     await db.insert(modelVersions).values({
@@ -478,12 +463,7 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       return c.json({ error: 'Version not found' }, 404);
     }
 
-    let contentText = version.contentJson;
-    if (!contentText && version.r2Key && c.env.R2) {
-      const obj = await c.env.R2.get(version.r2Key);
-      contentText = obj ? await obj.text() : null;
-    }
-
+    const contentText = version.contentJson;
     if (!contentText) {
       return c.json({ error: 'Version content unavailable' }, 404);
     }
@@ -500,19 +480,6 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
     const existing = await db.select().from(models).where(eq(models.id, id)).get();
     if (!existing) {
       return c.json({ error: 'Model not found' }, 404);
-    }
-
-    if (c.env.R2) {
-      const versions = await db
-        .select({ r2Key: modelVersions.r2Key })
-        .from(modelVersions)
-        .where(eq(modelVersions.modelId, id))
-        .all();
-      for (const v of versions) {
-        if (v.r2Key) {
-          await c.env.R2.delete(v.r2Key);
-        }
-      }
     }
 
     await db.delete(aiAnalyses).where(eq(aiAnalyses.modelId, id));

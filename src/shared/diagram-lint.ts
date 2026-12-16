@@ -210,3 +210,38 @@ export function removeNodeFromDiagram(
     threats: nextThreats,
   };
 }
+
+export function groupNodeIntoBoundary(diagram: Diagram, targetNodeId: string): Diagram {
+  const target = diagram.nodes.find((n) => n.id === targetNodeId);
+  if (!target || isBoundaryNode(target)) return diagram;
+
+  const boundaryId = `boundary-${crypto.randomUUID().slice(0, 8)}`;
+  const boundary: DfdNode = {
+    id: boundaryId,
+    kind: 'trust_boundary',
+    label: 'New Trust Boundary',
+    description: '',
+    ...(target.parentId ? { parentId: target.parentId } : {}),
+    position: {
+      x: Math.max(10, target.position.x - 40),
+      y: Math.max(10, target.position.y - 50),
+    },
+    size: { width: 380, height: 240 },
+    properties: { authentication: '', encryption: '', dataClassification: 'internal' },
+  };
+
+  const nextNodes = [
+    boundary,
+    ...diagram.nodes.map((n) =>
+      n.id === target.id
+        ? { ...n, parentId: boundaryId, position: { x: 40, y: 50 } }
+        : n,
+    ),
+  ];
+
+  return {
+    ...diagram,
+    nodes: nextNodes,
+    edges: computeBoundaryCrossings(nextNodes, diagram.edges),
+  };
+}

@@ -65,7 +65,8 @@ describe('Crypto & Session Security', () => {
     const expired = await verifySessionToken(token, key, 1000 + 8 * 60 * 60 + 1);
     expect(expired).toBeNull();
 
-    const tampered = `${token.slice(0, -1)}X`;
+    const lastChar = token.slice(-1);
+    const tampered = `${token.slice(0, -1)}${lastChar === 'X' ? 'Y' : 'X'}`;
     expect(await verifySessionToken(tampered, key, 1050)).toBeNull();
   });
 });

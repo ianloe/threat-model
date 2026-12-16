@@ -1,12 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon, BookOpen, Trash2, Menu, X } from 'lucide-react';
 import type { ThreatModel } from '../shared/model-schema';
-import { ScopingWizard } from './components/ScopingWizard';
-import { DiagramEditor } from './components/DiagramEditor';
-import { ThreatsAndRiskView } from './components/ThreatsAndRiskView';
-import { QualityAndExportView } from './components/QualityAndExportView';
-import { AiAnalysisView } from './components/AiAnalysisView';
-import { UserManualView } from './components/UserManualView';
+
+const ScopingWizard = lazy(() =>
+  import('./components/ScopingWizard').then((m) => ({ default: m.ScopingWizard })),
+);
+const DiagramEditor = lazy(() =>
+  import('./components/DiagramEditor').then((m) => ({ default: m.DiagramEditor })),
+);
+const ThreatsAndRiskView = lazy(() =>
+  import('./components/ThreatsAndRiskView').then((m) => ({ default: m.ThreatsAndRiskView })),
+);
+const QualityAndExportView = lazy(() =>
+  import('./components/QualityAndExportView').then((m) => ({ default: m.QualityAndExportView })),
+);
+const AiAnalysisView = lazy(() =>
+  import('./components/AiAnalysisView').then((m) => ({ default: m.AiAnalysisView })),
+);
+const UserManualView = lazy(() =>
+  import('./components/UserManualView').then((m) => ({ default: m.UserManualView })),
+);
 
 declare global {
   interface Window {
@@ -702,6 +715,7 @@ export function App() {
               </div>
             )}
 
+            <Suspense fallback={<div className="p-6 text-xs text-slate-400">Loading workspace...</div>}>
             {studioSubTab === 'scope' && (
               <ScopingWizard
                 scope={activeModel.scope}
@@ -782,6 +796,7 @@ export function App() {
                 onChangeModel={(next) => setActiveModel(next)}
               />
             )}
+            </Suspense>
           </section>
         )}
 
@@ -985,7 +1000,11 @@ export function App() {
           </section>
         )}
 
-        {activeTab === 'manual' && <UserManualView />}
+        {activeTab === 'manual' && (
+          <Suspense fallback={<div className="p-6 text-xs text-slate-400">Loading user manual...</div>}>
+            <UserManualView />
+          </Suspense>
+        )}
 
         {activeTab === 'about' && (
           <section aria-labelledby="about-heading" className="max-w-3xl space-y-4">

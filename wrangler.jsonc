@@ -18,8 +18,8 @@
   },
   "vars": {
     "APP_ENV": "development",
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGynm9MOSnSPIyNj",
-    "TURNSTILE_HOSTNAMES": "threat-model.tacticssolutions.app",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "TURNSTILE_HOSTNAMES": "localhost,127.0.0.1",
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
   },
   "d1_databases": [

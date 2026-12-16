@@ -84,14 +84,17 @@ export function evaluateQualityGate(model: ThreatModel, isStale = false): Qualit
         : `Missing findings for selected method(s): ${missingMethods.join(', ')}.`,
   });
 
+  const author = model.metadata.authorName.trim().toLowerCase();
   const highCritThreats = model.threats.filter(
     (t) => t.severity === 'high' || t.severity === 'critical',
   );
   const untreatedHigh = highCritThreats.filter((t) => {
     if (t.status === 'not_applicable' && t.notApplicableReason?.trim()) return false;
     if (t.treatment.decision === 'accept') {
+      const approver = t.treatment.acceptance?.approverName.trim().toLowerCase() ?? '';
       return (
-        !t.treatment.acceptance?.approverName.trim() ||
+        !approver ||
+        approver === author ||
         !t.treatment.acceptance?.rationale.trim() ||
         isAcceptanceExpired(t)
       );
@@ -124,9 +127,18 @@ export function evaluateQualityGate(model: ThreatModel, isStale = false): Qualit
         : `${expiredAcceptances.length} expired acceptance(s), ${orphanControls.length} orphaned control(s).`,
   });
 
-  const hasAbuseCase = model.threats.some(
-    (t) => t.method === 'ABUSE_CASE' || t.contributingMethods.includes('ABUSE_CASE'),
-  );
+  const hasAbuseCase = model.threats.some((t) => {
+    const isAbuse = t.method === 'ABUSE_CASE' || t.contributingMethods.includes('ABUSE_CASE');
+    if (!isAbuse) return false;
+    const isUnchangedCanned =
+      t.ruleId === 'MANUAL-ABUSE-CASE' &&
+      t.title.trim() === 'Business Abuse Case: Unauthorised Workflow Bypass' &&
+      t.scenario.action.trim() === 'Skips mandatory verification step via direct API call' &&
+      t.linkedNodeIds.length === 0 &&
+      t.linkedEdgeIds.length === 0 &&
+      t.linkedAssetIds.length === 0;
+    return !isUnchangedCanned;
+  });
   checks.push({
     id: 'QG-ABUSE-CASE',
     label: 'Business and abuse-case threats present',
@@ -134,10 +146,9 @@ export function evaluateQualityGate(model: ThreatModel, isStale = false): Qualit
     passed: hasAbuseCase,
     detail: hasAbuseCase
       ? 'Includes domain-specific business/abuse-case threats.'
-      : 'Add at least one business or abuse-case threat beyond generic catalogue rules.',
+      : 'Add at least one customised business or abuse-case threat beyond generic catalogue rules.',
   });
 
-  const author = model.metadata.authorName.trim().toLowerCase();
   const reviewer = (model.metadata.reviewerName ?? '').trim().toLowerCase();
   const distinctReviewer = Boolean(reviewer && reviewer !== author);
   checks.push({

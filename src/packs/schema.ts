@@ -11,6 +11,7 @@ export const PackEntrySchema = z.object({
   id: z.string().min(1),
   code: z.string().min(1),
   year: z.number().int().min(1990).max(2100).optional(),
+  source: z.string().min(1).optional(),
   title: z.string().min(1),
   description: z.string().min(1),
   verified: z.boolean(),

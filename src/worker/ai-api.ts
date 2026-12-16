@@ -4,7 +4,7 @@ import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Env } from './types';
 import { aiAnalyses, auditLogs, models, modelVersions } from '../db/schema';
-import { parseAllowedHostnames, verifyTurnstileToken } from './turnstile';
+import { isTurnstileTestKey, parseAllowedHostnames, verifyTurnstileToken } from './turnstile';
 import { sha256Hex } from './crypto';
 import { buildRedactedAiPayload, verifyCitedIdsAgainstPacks } from '../shared/ai-analysis';
 import { createAiProvider, getAiRuntimeConfig } from './ai-provider';
@@ -98,15 +98,27 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
       return c.json({ error: 'Invalid AI analysis request payload' }, 400);
     }
 
+    const isProd = c.env.APP_ENV === 'production';
+    const turnstileSecret =
+      c.env.TURNSTILE_SECRET ?? (isProd ? '' : '1x0000000000000000000000000000000AA');
+    if (
+      isProd &&
+      (isTurnstileTestKey(turnstileSecret) || isTurnstileTestKey(c.env.TURNSTILE_SITE_KEY ?? ''))
+    ) {
+      return c.json({ error: 'Turnstile test keys are forbidden in production.' }, 503);
+    }
+
     const clientIp =
       c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
 
     const turnstileResult = await verifyTurnstileToken({
-      secret: c.env.TURNSTILE_SECRET ?? '',
+      secret: turnstileSecret,
       token: parsed.data.turnstileToken,
       remoteIp: clientIp,
       expectedAction: 'ai-analysis',
-      expectedHostnames: parseAllowedHostnames(c.env.TURNSTILE_HOSTNAMES),
+      expectedHostnames: parseAllowedHostnames(
+        c.env.TURNSTILE_HOSTNAMES ?? (isProd ? '' : 'localhost,127.0.0.1'),
+      ),
     });
 
     if (!turnstileResult.ok) {

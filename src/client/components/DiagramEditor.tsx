@@ -42,12 +42,18 @@ import type {
 } from '../../shared/model-schema';
 import {
   computeBoundaryCrossings,
+  groupNodeIntoBoundary,
   isBoundaryNode,
   lintDiagram,
   removeNodeFromDiagram,
 } from '../../shared/diagram-lint';
 import { diffDiagrams } from '../../shared/diagram-diff';
-import { previewDiagramImport, type ImportFormat, type ImportPreview } from '../../shared/importers';
+import {
+  mergeImportedDiagram,
+  previewDiagramImport,
+  type ImportFormat,
+  type ImportPreview,
+} from '../../shared/importers';
 import { DfdElementNode, DfdFlowEdge, TrustBoundaryNode } from './DfdNodes';
 import { runElkAutoLayout } from './ElkLayout';
 
@@ -386,27 +392,7 @@ function DiagramEditorInner({
 
   function handleGroupIntoBoundary() {
     if (!activeDiagram || !selectedNodeId) return;
-    const target = activeDiagram.nodes.find((n) => n.id === selectedNodeId);
-    if (!target || isBoundaryNode(target)) return;
-    const boundaryId = `boundary-${crypto.randomUUID().slice(0, 8)}`;
-    const boundary: DfdNode = {
-      id: boundaryId,
-      kind: 'trust_boundary',
-      label: 'New Trust Boundary',
-      description: '',
-      position: { x: Math.max(20, target.position.x - 40), y: Math.max(20, target.position.y - 50) },
-      size: { width: 380, height: 240 },
-      properties: { authentication: '', encryption: '', dataClassification: 'internal' },
-    };
-    const nextNodes = [
-      boundary,
-      ...activeDiagram.nodes.map((n) =>
-        n.id === target.id
-          ? { ...n, parentId: boundaryId, position: { x: 40, y: 50 } }
-          : n,
-      ),
-    ];
-    commitDiagramChange((d) => ({ ...d, nodes: nextNodes }), true);
+    commitDiagramChange((d) => groupNodeIntoBoundary(d, selectedNodeId), true);
   }
 
   function handleCopySelected() {
@@ -1249,11 +1235,7 @@ function DiagramEditorInner({
                   type="button"
                   onClick={() => {
                     commitDiagramChange(
-                      (d) => ({
-                        ...d,
-                        nodes: [...d.nodes, ...importPreview.nodes],
-                        edges: [...d.edges, ...importPreview.edges],
-                      }),
+                      (d) => mergeImportedDiagram(d, importPreview),
                       true,
                     );
                     setShowImport(false);

@@ -3,7 +3,6 @@ export interface Env {
   DB: D1Database;
   AI: Ai;
   BROWSER: Fetcher;
-  R2?: R2Bucket;
   APP_ENV: string;
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_HOSTNAMES: string;
