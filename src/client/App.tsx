@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon } from 'lucide-react';
+import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon, BookOpen } from 'lucide-react';
 import type { ThreatModel } from '../shared/model-schema';
 import { ScopingWizard } from './components/ScopingWizard';
 import { DiagramEditor } from './components/DiagramEditor';
 import { ThreatsAndRiskView } from './components/ThreatsAndRiskView';
 import { QualityAndExportView } from './components/QualityAndExportView';
 import { AiAnalysisView } from './components/AiAnalysisView';
+import { UserManualView } from './components/UserManualView';
 
 declare global {
   interface Window {
@@ -26,7 +27,7 @@ declare global {
   }
 }
 
-type ViewTab = 'models' | 'packs' | 'about';
+type ViewTab = 'models' | 'packs' | 'manual' | 'about';
 
 interface PackSummary {
   id: string;
@@ -395,6 +396,16 @@ export function App() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('manual')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+                activeTab === 'manual' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              User Manual
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('about')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
                 activeTab === 'about' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
@@ -661,6 +672,8 @@ export function App() {
             </div>
           </section>
         )}
+
+        {activeTab === 'manual' && <UserManualView />}
 
         {activeTab === 'about' && (
           <section aria-labelledby="about-heading" className="max-w-3xl space-y-4">
