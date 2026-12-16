@@ -30,6 +30,7 @@ import {
   ClipboardPaste,
   BoxSelect,
   Route,
+  Trash2,
 } from 'lucide-react';
 import type {
   DfdEdge,
@@ -404,6 +405,33 @@ function DiagramEditorInner({
     commitDiagramChange((d) => ({ ...d, nodes: [...d.nodes, ...copies] }), true);
   }
 
+  function removeNode(nodeId: string) {
+    if (!activeDiagram) return;
+    commitDiagramChange(
+      (d) => ({
+        ...d,
+        nodes: d.nodes
+          .filter((n) => n.id !== nodeId)
+          .map((n) => (n.parentId === nodeId ? { ...n, parentId: undefined } : n)),
+        edges: d.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
+      }),
+      true,
+    );
+    if (selectedNodeId === nodeId) setSelectedNodeId(null);
+  }
+
+  function removeEdge(edgeId: string) {
+    if (!activeDiagram) return;
+    commitDiagramChange(
+      (d) => ({
+        ...d,
+        edges: d.edges.filter((e) => e.id !== edgeId),
+      }),
+      true,
+    );
+    if (selectedEdgeId === edgeId) setSelectedEdgeId(null);
+  }
+
   function handleDrillDown(parentNode: DfdNode) {
     const existing = model.diagrams.find((d) => d.parentNodeId === parentNode.id);
     if (existing) {
@@ -549,6 +577,20 @@ function DiagramEditorInner({
           </button>
           <button
             type="button"
+            onClick={() => {
+              if (selectedNodeId) removeNode(selectedNodeId);
+              else if (selectedEdgeId) removeEdge(selectedEdgeId);
+            }}
+            disabled={!selectedNodeId && !selectedEdgeId}
+            title="Remove selected element or flow (Backspace/Delete)"
+            aria-label="Remove selected element or flow"
+            className="inline-flex items-center gap-1 rounded border border-rose-500/40 px-2 py-1 text-xs text-rose-300 hover:bg-rose-950/40 disabled:opacity-40"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Remove
+          </button>
+          <button
+            type="button"
             onClick={() => setAttackPathHighlight((v) => !v)}
             className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs ${
               attackPathHighlight
@@ -683,6 +725,7 @@ function DiagramEditorInner({
                 }}
                 snapToGrid
                 snapGrid={[16, 16]}
+                deleteKeyCode={['Backspace', 'Delete']}
                 fitView
               >
                 <Background gap={16} color={theme === 'light' ? '#94a3b8' : '#334155'} />
@@ -718,7 +761,7 @@ function DiagramEditorInner({
                       <td className="py-1.5 pr-3 font-medium text-white">{n.label}</td>
                       <td className="py-1.5 pr-3">{n.kind}</td>
                       <td className="py-1.5 pr-3">{n.parentId ?? 'None'}</td>
-                      <td className="py-1.5">
+                      <td className="flex gap-3 py-1.5">
                         <button
                           type="button"
                           onClick={() => {
@@ -728,6 +771,13 @@ function DiagramEditorInner({
                           className="text-sky-400 hover:underline"
                         >
                           Inspect
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeNode(n.id)}
+                          className="text-rose-400 hover:underline"
+                        >
+                          Remove
                         </button>
                       </td>
                     </tr>
@@ -767,6 +817,14 @@ function DiagramEditorInner({
                   Open / Create Sub-Diagram
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => removeNode(selectedNode.id)}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-rose-500/40 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-950/40"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Remove Element
+              </button>
             </div>
           ) : selectedEdge ? (
             <div className="space-y-2.5">
@@ -795,6 +853,14 @@ function DiagramEditorInner({
                   />
                 </label>
               ))}
+              <button
+                type="button"
+                onClick={() => removeEdge(selectedEdge.id)}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-rose-500/40 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-950/40"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Remove Flow
+              </button>
             </div>
           ) : (
             <p className="text-slate-400">Select an element or flow to inspect properties.</p>
