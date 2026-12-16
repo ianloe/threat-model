@@ -54,14 +54,8 @@ export class WorkersAiProvider implements AiProvider {
         }
       : {};
 
-    const response = (await (
-      this.ai.run as (
-        model: string,
-        input: Record<string, unknown>,
-        opts?: Record<string, unknown>,
-      ) => Promise<unknown>
-    )(
-      this.modelName,
+    const response = (await this.ai.run(
+      this.modelName as Parameters<Ai['run']>[0],
       {
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
@@ -74,8 +68,8 @@ export class WorkersAiProvider implements AiProvider {
         response_format: {
           type: 'json_object',
         },
-      },
-      options,
+      } as Parameters<Ai['run']>[1],
+      options as Parameters<Ai['run']>[2],
     )) as { response?: unknown };
 
     const raw = extractJsonObject(response?.response ?? response);
@@ -91,16 +85,18 @@ export class WorkersAiProvider implements AiProvider {
 export class OpenRouterAiProvider implements AiProvider {
   private readonly apiKey: string;
   private readonly modelName: string;
-  private readonly fetchImpl: typeof fetch;
+  private readonly customFetch: typeof fetch | undefined;
 
-  constructor(apiKey: string, modelName: string, fetchImpl: typeof fetch = fetch) {
+  constructor(apiKey: string, modelName: string, customFetch?: typeof fetch) {
     this.apiKey = apiKey;
     this.modelName = modelName;
-    this.fetchImpl = fetchImpl;
+    this.customFetch = customFetch;
   }
 
   async analyse(redactedPayload: string): Promise<AiProviderResult> {
-    const res = await this.fetchImpl('https://openrouter.ai/api/v1/chat/completions', {
+    const doFetch = this.customFetch;
+    const url = 'https://openrouter.ai/api/v1/chat/completions';
+    const init: RequestInit = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
@@ -121,7 +117,8 @@ export class OpenRouterAiProvider implements AiProvider {
         temperature: 0.2,
       }),
       signal: AbortSignal.timeout(45_000),
-    });
+    };
+    const res = doFetch ? await doFetch(url, init) : await fetch(url, init);
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
