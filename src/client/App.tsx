@@ -526,6 +526,7 @@ export function App() {
               <DiagramEditor
                 model={activeModel}
                 versions={modelVersions}
+                theme={theme}
                 onUpdateModel={(next) => setActiveModel(next)}
                 onSaveVersion={(summary) => handleSaveModelVersion(summary)}
                 saving={savingModel}

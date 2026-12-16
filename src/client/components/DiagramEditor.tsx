@@ -47,6 +47,7 @@ import { runElkAutoLayout } from './ElkLayout';
 interface DiagramEditorProps {
   model: ThreatModel;
   versions: Array<{ id: string; versionNumber: number; changeSummary: string; createdAt: string }>;
+  theme?: 'dark' | 'light';
   onUpdateModel: (next: ThreatModel, summary?: string) => void;
   onSaveVersion: (summary: string) => Promise<void>;
   saving: boolean;
@@ -80,6 +81,7 @@ const edgeTypes = {
 function DiagramEditorInner({
   model,
   versions,
+  theme = 'dark',
   onUpdateModel,
   onSaveVersion,
   saving,
@@ -162,7 +164,7 @@ function DiagramEditorInner({
     onUpdateModel({ ...model, diagrams: next });
   }, [future, model, onUpdateModel]);
 
-  const rfNodes: Node[] = useMemo(() => {
+  const derivedRfNodes: Node[] = useMemo(() => {
     if (!activeDiagram) return [];
     const sorted = [...activeDiagram.nodes].sort((a, b) => {
       const aB = isBoundaryNode(a) ? 0 : 1;
@@ -198,7 +200,22 @@ function DiagramEditorInner({
     });
   }, [activeDiagram, attackPathHighlight, model.threats, threatCountsByNode]);
 
-  const rfEdges: Edge[] = useMemo(() => {
+  const [rfNodes, setRfNodes] = useState<Node[]>(derivedRfNodes);
+  useEffect(() => {
+    setRfNodes((prev) => {
+      const prevById = new Map(prev.map((n) => [n.id, n]));
+      return derivedRfNodes.map((n) => {
+        const existing = prevById.get(n.id);
+        if (!existing) return n;
+        const merged: Node = { ...n };
+        if (existing.selected) merged.selected = existing.selected;
+        if (existing.measured) merged.measured = existing.measured;
+        return merged;
+      });
+    });
+  }, [derivedRfNodes]);
+
+  const derivedRfEdges: Edge[] = useMemo(() => {
     if (!activeDiagram) return [];
     const checked = computeBoundaryCrossings(activeDiagram.nodes, activeDiagram.edges);
     return checked.map((e) => ({
@@ -219,48 +236,79 @@ function DiagramEditorInner({
     }));
   }, [activeDiagram, attackPathHighlight, model.threats]);
 
+  const [rfEdges, setRfEdges] = useState<Edge[]>(derivedRfEdges);
+  useEffect(() => {
+    setRfEdges(derivedRfEdges);
+  }, [derivedRfEdges]);
+
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node>) => {
       if (!activeDiagram) return;
-      const updatedRf = changes.applyTo(rfNodes);
-      const nextNodes: DfdNode[] = activeDiagram.nodes.map((orig) => {
-        const match = updatedRf.find((r) => r.id === orig.id);
-        if (!match) return orig;
-        const w = typeof match.style?.width === 'number' ? match.style.width : match.measured?.width;
-        const h = typeof match.style?.height === 'number' ? match.style.height : match.measured?.height;
-        const next: DfdNode = {
-          ...orig,
-          position: { x: Math.round(match.position.x), y: Math.round(match.position.y) },
-        };
-        if (isBoundaryNode(orig) && w && h) {
-          next.size = { width: Math.round(w), height: Math.round(h) };
+      setRfNodes((prev) => {
+        const updatedRf = changes.applyTo(prev);
+        const hasRemove = updatedRf.length < prev.length;
+        const posOrSizeChanged = activeDiagram.nodes.some((orig) => {
+          const match = updatedRf.find((r) => r.id === orig.id);
+          if (!match) return true;
+          const nx = Math.round(match.position.x);
+          const ny = Math.round(match.position.y);
+          if (nx !== Math.round(orig.position.x) || ny !== Math.round(orig.position.y)) {
+            return true;
+          }
+          if (isBoundaryNode(orig)) {
+            const w = typeof match.style?.width === 'number' ? Math.round(match.style.width) : undefined;
+            const h = typeof match.style?.height === 'number' ? Math.round(match.style.height) : undefined;
+            if (w && h && (w !== orig.size?.width || h !== orig.size?.height)) {
+              return true;
+            }
+          }
+          return false;
+        });
+
+        if (hasRemove || posOrSizeChanged) {
+          const nextNodes: DfdNode[] = activeDiagram.nodes
+            .filter((orig) => updatedRf.some((r) => r.id === orig.id))
+            .map((orig) => {
+              const match = updatedRf.find((r) => r.id === orig.id);
+              if (!match) return orig;
+              const next: DfdNode = {
+                ...orig,
+                position: { x: Math.round(match.position.x), y: Math.round(match.position.y) },
+              };
+              const w = typeof match.style?.width === 'number' ? match.style.width : undefined;
+              const h = typeof match.style?.height === 'number' ? match.style.height : undefined;
+              if (isBoundaryNode(orig) && w && h) {
+                next.size = { width: Math.round(w), height: Math.round(h) };
+              }
+              return next;
+            });
+          queueMicrotask(() => {
+            commitDiagramChange((d) => ({ ...d, nodes: nextNodes }), hasRemove);
+          });
         }
-        return next;
+        return updatedRf;
       });
-      const hasRemove = updatedRf.length < rfNodes.length;
-      const filtered = hasRemove
-        ? nextNodes.filter((n) => updatedRf.some((r) => r.id === n.id))
-        : nextNodes;
-      commitDiagramChange(
-        (d) => ({ ...d, nodes: filtered }),
-        hasRemove,
-      );
     },
-    [activeDiagram, commitDiagramChange, rfNodes],
+    [activeDiagram, commitDiagramChange],
   );
 
   const onEdgesChange = useCallback(
     (changes: EdgeChangeset<Edge>) => {
       if (!activeDiagram) return;
-      const updatedRf = changes.applyTo(rfEdges);
-      const filtered = activeDiagram.edges.filter((e) =>
-        updatedRf.some((r) => r.id === e.id),
-      );
-      if (filtered.length !== activeDiagram.edges.length) {
-        commitDiagramChange((d) => ({ ...d, edges: filtered }), true);
-      }
+      setRfEdges((prev) => {
+        const updatedRf = changes.applyTo(prev);
+        if (updatedRf.length !== activeDiagram.edges.length) {
+          const filtered = activeDiagram.edges.filter((e) =>
+            updatedRf.some((r) => r.id === e.id),
+          );
+          queueMicrotask(() => {
+            commitDiagramChange((d) => ({ ...d, edges: filtered }), true);
+          });
+        }
+        return updatedRf;
+      });
     },
-    [activeDiagram, commitDiagramChange, rfEdges],
+    [activeDiagram, commitDiagramChange],
   );
 
   const onConnect = useCallback(
@@ -606,39 +654,50 @@ function DiagramEditorInner({
         {/* Canvas or Accessible Table View */}
         <div
           ref={wrapperRef}
+          style={{ height: 580, width: '100%' }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
             const kind = e.dataTransfer.getData('application/tms-kind') as NodeKind;
             if (kind) addNode(kind);
           }}
-          className="h-[580px] overflow-hidden rounded-xl border border-slate-800 bg-slate-950"
+          className="relative h-[580px] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950"
         >
           {viewMode === 'canvas' ? (
-            <ReactFlow
-              nodes={rfNodes}
-              edges={rfEdges}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onConnect={onConnect}
-              onNodeClick={(_, n) => {
-                setSelectedNodeId(n.id);
-                setSelectedEdgeId(null);
-              }}
-              onEdgeClick={(_, ed) => {
-                setSelectedEdgeId(ed.id);
-                setSelectedNodeId(null);
-              }}
-              snapToGrid
-              snapGrid={[16, 16]}
-              fitView
-            >
-              <Background gap={16} color="#1e293b" />
-              <Controls />
-              <MiniMap pannable zoomable className="!bg-slate-900" />
-            </ReactFlow>
+            <>
+              <ReactFlow
+                className="h-full w-full"
+                nodes={rfNodes}
+                edges={rfEdges}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                onConnect={onConnect}
+                onNodeClick={(_, n) => {
+                  setSelectedNodeId(n.id);
+                  setSelectedEdgeId(null);
+                }}
+                onEdgeClick={(_, ed) => {
+                  setSelectedEdgeId(ed.id);
+                  setSelectedNodeId(null);
+                }}
+                snapToGrid
+                snapGrid={[16, 16]}
+                fitView
+              >
+                <Background gap={16} color={theme === 'light' ? '#94a3b8' : '#334155'} />
+                <Controls />
+                <MiniMap pannable zoomable />
+              </ReactFlow>
+              {rfNodes.length === 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="rounded-lg border border-slate-700 bg-slate-900/90 px-4 py-3 text-center text-xs text-slate-300 shadow">
+                    Click or drag any component from the palette on the left to start building your DFD.
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <div className="h-full overflow-auto p-4 text-xs text-slate-200">
               <h3 className="mb-2 text-sm font-semibold text-white">
