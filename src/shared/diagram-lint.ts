@@ -1,4 +1,4 @@
-import type { DfdEdge, DfdNode, Diagram } from './model-schema';
+import type { DfdEdge, DfdNode, Diagram, ThreatModel } from './model-schema';
 
 export interface DiagramLintFinding {
   id: string;
@@ -86,4 +86,127 @@ export function lintDiagram(diagram: Diagram): DiagramLintFinding[] {
   }
 
   return findings;
+}
+
+export function validateDiagramReferences(diagram: Diagram): string[] {
+  const nodeIds = new Set(diagram.nodes.map((n) => n.id));
+  const errors: string[] = [];
+  for (const node of diagram.nodes) {
+    if (node.parentId && !nodeIds.has(node.parentId)) {
+      errors.push(`Element "${node.label}" references missing parent "${node.parentId}".`);
+    }
+  }
+  for (const edge of diagram.edges) {
+    if (!nodeIds.has(edge.source)) {
+      errors.push(`Flow "${edge.label || edge.id}" references missing source "${edge.source}".`);
+    }
+    if (!nodeIds.has(edge.target)) {
+      errors.push(`Flow "${edge.label || edge.id}" references missing target "${edge.target}".`);
+    }
+  }
+  return errors;
+}
+
+export function repairDiagramReferences(diagram: Diagram): {
+  diagram: Diagram;
+  warnings: string[];
+} {
+  const nodeIds = new Set(diagram.nodes.map((n) => n.id));
+  const warnings: string[] = [];
+
+  const repairedNodes = diagram.nodes.map((node) => {
+    if (node.parentId && !nodeIds.has(node.parentId)) {
+      warnings.push(
+        `Repaired element "${node.label}": cleared missing parent boundary "${node.parentId}".`,
+      );
+      const copy = { ...node };
+      delete copy.parentId;
+      return copy;
+    }
+    return node;
+  });
+
+  const repairedEdges = diagram.edges.filter((edge) => {
+    const valid = nodeIds.has(edge.source) && nodeIds.has(edge.target);
+    if (!valid) {
+      warnings.push(
+        `Removed dangling flow "${edge.label || edge.id}" referencing missing element(s).`,
+      );
+    }
+    return valid;
+  });
+
+  return {
+    diagram: {
+      ...diagram,
+      nodes: repairedNodes,
+      edges: computeBoundaryCrossings(repairedNodes, repairedEdges),
+    },
+    warnings,
+  };
+}
+
+export function removeNodeFromDiagram(
+  model: ThreatModel,
+  diagramId: string,
+  nodeId: string,
+): ThreatModel {
+  const diagram = model.diagrams.find((d) => d.id === diagramId);
+  if (!diagram) return model;
+
+  const target = diagram.nodes.find((n) => n.id === nodeId);
+  if (!target) return model;
+
+  const removedEdgeIds = new Set(
+    diagram.edges
+      .filter((e) => e.source === nodeId || e.target === nodeId)
+      .map((e) => e.id),
+  );
+
+  const nextNodes = diagram.nodes
+    .filter((n) => n.id !== nodeId)
+    .map((n) => {
+      if (n.parentId !== nodeId) return n;
+      const nextPos = {
+        x: Math.round(n.position.x + target.position.x),
+        y: Math.round(n.position.y + target.position.y),
+      };
+      const updated: DfdNode = {
+        ...n,
+        position: nextPos,
+      };
+      if (target.parentId) {
+        updated.parentId = target.parentId;
+      } else {
+        delete updated.parentId;
+      }
+      return updated;
+    });
+
+  const nextEdges = computeBoundaryCrossings(
+    nextNodes,
+    diagram.edges.filter((e) => !removedEdgeIds.has(e.id)),
+  );
+
+  const nextDiagrams = model.diagrams.map((d) =>
+    d.id === diagramId ? { ...d, nodes: nextNodes, edges: nextEdges } : d,
+  );
+
+  const nextThreats = model.threats.map((t) => {
+    const linkedToNode = t.linkedNodeIds.includes(nodeId);
+    const linkedToRemovedEdge = t.linkedEdgeIds.some((eid) => removedEdgeIds.has(eid));
+    if (!linkedToNode && !linkedToRemovedEdge) return t;
+    return {
+      ...t,
+      needsReview: true,
+      reviewNote: 'Linked diagram element or flow was removed; please review.',
+      status: t.status === 'verified' ? ('open' as const) : t.status,
+    };
+  });
+
+  return {
+    ...model,
+    diagrams: nextDiagrams,
+    threats: nextThreats,
+  };
 }

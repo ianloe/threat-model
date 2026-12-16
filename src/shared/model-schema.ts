@@ -198,6 +198,8 @@ export const ThreatScenarioSchema = z.object({
     })
     .default({ decision: 'mitigate' }),
   notApplicableReason: z.string().max(500).optional(),
+  needsReview: z.boolean().optional(),
+  reviewNote: z.string().max(300).optional(),
   status: z
     .enum(['open', 'in_progress', 'verified', 'accepted', 'not_applicable'])
     .default('open'),

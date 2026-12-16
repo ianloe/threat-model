@@ -274,7 +274,7 @@ describe('Models Persistence API (D1)', () => {
           Origin: 'http://localhost',
           Cookie: sessionCookie,
         },
-        body: JSON.stringify({ model: updated, changeSummary: 'Added Checkout API' }),
+        body: JSON.stringify({ model: updated, baseVersion: 1, changeSummary: 'Added Checkout API' }),
       },
       testEnv,
     );

@@ -39,7 +39,12 @@ import type {
   NodeKind,
   ThreatModel,
 } from '../../shared/model-schema';
-import { computeBoundaryCrossings, isBoundaryNode, lintDiagram } from '../../shared/diagram-lint';
+import {
+  computeBoundaryCrossings,
+  isBoundaryNode,
+  lintDiagram,
+  removeNodeFromDiagram,
+} from '../../shared/diagram-lint';
 import { diffDiagrams } from '../../shared/diagram-diff';
 import { previewDiagramImport, type ImportFormat, type ImportPreview } from '../../shared/importers';
 import { DfdElementNode, DfdFlowEdge, TrustBoundaryNode } from './DfdNodes';
@@ -267,9 +272,21 @@ function DiagramEditorInner({
         });
 
         if (hasRemove || posOrSizeChanged) {
-          const nextNodes: DfdNode[] = activeDiagram.nodes
-            .filter((orig) => updatedRf.some((r) => r.id === orig.id))
-            .map((orig) => {
+          const removedIds = activeDiagram.nodes
+            .filter((orig) => !updatedRf.some((r) => r.id === orig.id))
+            .map((n) => n.id);
+          let nextModel = model;
+          if (removedIds.length > 0) {
+            for (const rid of removedIds) {
+              nextModel = removeNodeFromDiagram(nextModel, activeDiagram.id, rid);
+            }
+            queueMicrotask(() => {
+              setHistory((prevH) => [...prevH.slice(-24), model.diagrams]);
+              setFuture([]);
+              onUpdateModel(nextModel);
+            });
+          } else {
+            const nextNodes: DfdNode[] = activeDiagram.nodes.map((orig) => {
               const match = updatedRf.find((r) => r.id === orig.id);
               if (!match) return orig;
               const next: DfdNode = {
@@ -283,9 +300,10 @@ function DiagramEditorInner({
               }
               return next;
             });
-          queueMicrotask(() => {
-            commitDiagramChange((d) => ({ ...d, nodes: nextNodes }), hasRemove);
-          });
+            queueMicrotask(() => {
+              commitDiagramChange((d) => ({ ...d, nodes: nextNodes }), false);
+            });
+          }
         }
         return updatedRf;
       });
@@ -407,16 +425,9 @@ function DiagramEditorInner({
 
   function removeNode(nodeId: string) {
     if (!activeDiagram) return;
-    commitDiagramChange(
-      (d) => ({
-        ...d,
-        nodes: d.nodes
-          .filter((n) => n.id !== nodeId)
-          .map((n) => (n.parentId === nodeId ? { ...n, parentId: undefined } : n)),
-        edges: d.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
-      }),
-      true,
-    );
+    setHistory((prev) => [...prev.slice(-24), model.diagrams]);
+    setFuture([]);
+    onUpdateModel(removeNodeFromDiagram(model, activeDiagram.id, nodeId));
     if (selectedNodeId === nodeId) setSelectedNodeId(null);
   }
 

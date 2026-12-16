@@ -77,6 +77,11 @@ export function App() {
   const [newModelAuthor, setNewModelAuthor] = useState('Ian Loe');
   const [activeModel, setActiveModel] = useState<ThreatModel | null>(null);
   const [lastSavedSnapshot, setLastSavedSnapshot] = useState<string>('');
+  const [currentVersionNumber, setCurrentVersionNumber] = useState<number>(1);
+  const [saveError, setSaveError] = useState<string>('');
+  const [conflictVersion, setConflictVersion] = useState<number | null>(null);
+  const [repairNotices, setRepairNotices] = useState<string[]>([]);
+  const [draftNotice, setDraftNotice] = useState<string>('');
   const [modelVersions, setModelVersions] = useState<
     Array<{ id: string; versionNumber: number; changeSummary: string; createdAt: string }>
   >([]);
@@ -207,6 +212,40 @@ export function App() {
     setPacks([]);
   }
 
+  const isDirty = Boolean(
+    activeModel && lastSavedSnapshot && JSON.stringify(activeModel) !== lastSavedSnapshot,
+  );
+
+  useEffect(() => {
+    if (!isDirty || !activeModel) return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(
+          `tms-draft-${activeModel.metadata.id}`,
+          JSON.stringify({
+            model: activeModel,
+            baseVersion: currentVersionNumber,
+            savedAt: new Date().toISOString(),
+          }),
+        );
+        setDraftNotice(`Local draft autosaved at ${new Date().toLocaleTimeString()}`);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [activeModel, isDirty, currentVersionNumber]);
+
+  useEffect(() => {
+    function handleBeforeUnload(e: BeforeUnloadEvent) {
+      if (!isDirty) return;
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
   async function refreshModelsList() {
     const modelsRes = await fetch('/api/models');
     if (modelsRes.ok) {
@@ -227,10 +266,15 @@ export function App() {
       }),
     });
     if (res.ok) {
-      const data = (await res.json()) as { id: string; model: ThreatModel };
+      const data = (await res.json()) as { id: string; model: ThreatModel; versionNumber: number };
       setNewModelTitle('');
       setActiveModel(data.model);
       setLastSavedSnapshot(JSON.stringify(data.model));
+      setCurrentVersionNumber(data.versionNumber ?? 1);
+      setSaveError('');
+      setConflictVersion(null);
+      setRepairNotices([]);
+      setDraftNotice('');
       setModelVersions([]);
       setStudioSubTab('scope');
       await refreshModelsList();
@@ -242,10 +286,17 @@ export function App() {
     if (res.ok) {
       const data = (await res.json()) as {
         model: ThreatModel;
+        versionNumber: number;
+        repairedWarnings?: string[];
         versions: Array<{ id: string; versionNumber: number; changeSummary: string; createdAt: string }>;
       };
       setActiveModel(data.model);
       setLastSavedSnapshot(JSON.stringify(data.model));
+      setCurrentVersionNumber(data.versionNumber);
+      setSaveError('');
+      setConflictVersion(null);
+      setRepairNotices(data.repairedWarnings ?? []);
+      setDraftNotice('');
       setModelVersions(data.versions);
       setStudioSubTab('diagram');
     }
@@ -264,30 +315,52 @@ export function App() {
     }
   }
 
-  async function handleSaveModelVersion(summary: string, modelToSave = activeModel) {
-    if (!modelToSave) return;
+  async function handleSaveModelVersion(
+    summary: string,
+    modelToSave = activeModel,
+    overrideBaseVersion?: number,
+  ): Promise<boolean> {
+    if (!modelToSave) return false;
     setSavingModel(true);
+    setSaveError('');
+    setConflictVersion(null);
     try {
       const res = await fetch(`/api/models/${modelToSave.metadata.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: modelToSave,
+          baseVersion: overrideBaseVersion ?? currentVersionNumber,
           changeSummary: summary,
           actorName: modelToSave.metadata.authorName,
         }),
       });
-      if (res.ok) {
-        setLastSavedSnapshot(JSON.stringify(modelToSave));
-        const refreshed = await fetch(`/api/models/${modelToSave.metadata.id}`);
-        if (refreshed.ok) {
-          const data = (await refreshed.json()) as {
-            versions: Array<{ id: string; versionNumber: number; changeSummary: string; createdAt: string }>;
-          };
-          setModelVersions(data.versions);
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          latestVersionNumber?: number;
+        };
+        setSaveError(err.error ?? `Save failed (HTTP ${res.status}).`);
+        if (res.status === 409 && typeof err.latestVersionNumber === 'number') {
+          setConflictVersion(err.latestVersionNumber);
         }
-        await refreshModelsList();
+        return false;
       }
+
+      const saved = (await res.json()) as { versionNumber: number };
+      setCurrentVersionNumber(saved.versionNumber);
+      setLastSavedSnapshot(JSON.stringify(modelToSave));
+      window.localStorage.removeItem(`tms-draft-${modelToSave.metadata.id}`);
+      setDraftNotice('');
+      const refreshed = await fetch(`/api/models/${modelToSave.metadata.id}`);
+      if (refreshed.ok) {
+        const data = (await refreshed.json()) as {
+          versions: Array<{ id: string; versionNumber: number; changeSummary: string; createdAt: string }>;
+        };
+        setModelVersions(data.versions);
+      }
+      await refreshModelsList();
+      return true;
     } finally {
       setSavingModel(false);
     }
@@ -583,10 +656,51 @@ export function App() {
                   disabled={savingModel}
                   className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                 >
-                  {savingModel ? 'Saving...' : 'Save'}
+                  {savingModel ? 'Saving...' : isDirty ? 'Save*' : 'Saved'}
                 </button>
               </div>
             </div>
+
+            {(isDirty || draftNotice) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-xs text-slate-300">
+                <span>
+                  {isDirty ? 'Unsaved changes (version ' + currentVersionNumber + ')' : 'All changes saved (version ' + currentVersionNumber + ')'}
+                </span>
+                {draftNotice && <span className="text-slate-400">{draftNotice}</span>}
+              </div>
+            )}
+
+            {repairNotices.length > 0 && (
+              <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-4 py-2 text-xs text-amber-200">
+                <strong>Repaired dangling diagram references on load:</strong> {repairNotices.join(' ')}
+              </div>
+            )}
+
+            {saveError && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-500/50 bg-rose-950/50 px-4 py-2.5 text-xs text-rose-100">
+                <span>{saveError}</span>
+                {conflictVersion !== null && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenModel(activeModel.metadata.id)}
+                      className="rounded bg-slate-800 px-2.5 py-1 font-semibold text-white"
+                    >
+                      Reload Latest (v{conflictVersion})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleSaveModelVersion('Conflict overwrite', activeModel, conflictVersion)
+                      }
+                      className="rounded bg-rose-600 px-2.5 py-1 font-semibold text-white"
+                    >
+                      Overwrite v{conflictVersion}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {studioSubTab === 'scope' && (
               <ScopingWizard
@@ -602,7 +716,9 @@ export function App() {
                 versions={modelVersions}
                 theme={theme}
                 onUpdateModel={(next) => setActiveModel(next)}
-                onSaveVersion={(summary) => handleSaveModelVersion(summary)}
+                onSaveVersion={async (summary) => {
+                  await handleSaveModelVersion(summary);
+                }}
                 saving={savingModel}
               />
             )}
@@ -621,15 +737,47 @@ export function App() {
                     ...activeModel,
                     metadata: { ...activeModel.metadata, status: nextStatus },
                   };
-                  setActiveModel(updated);
-                  await handleSaveModelVersion(`Status updated to ${nextStatus}`, updated);
+                  const ok = await handleSaveModelVersion(`Status updated to ${nextStatus}`, updated);
+                  if (ok) {
+                    setActiveModel(updated);
+                  }
+                }}
+                onImportAsNewModel={async (imported) => {
+                  const createRes = await fetch('/api/models', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      title: imported.metadata.title,
+                      authorName: imported.metadata.authorName,
+                    }),
+                  });
+                  if (!createRes.ok) {
+                    setSaveError('Failed to create new model for import.');
+                    return;
+                  }
+                  const created = (await createRes.json()) as {
+                    id: string;
+                    model: ThreatModel;
+                    versionNumber: number;
+                  };
+                  const nextModel: ThreatModel = {
+                    ...imported,
+                    metadata: {
+                      ...imported.metadata,
+                      id: created.id,
+                      slug: created.model.metadata.slug,
+                    },
+                  };
+                  setActiveModel(nextModel);
+                  setCurrentVersionNumber(created.versionNumber ?? 1);
+                  await handleSaveModelVersion('Imported from JSON', nextModel, created.versionNumber ?? 1);
                 }}
               />
             )}
             {studioSubTab === 'ai' && (
               <AiAnalysisView
                 model={activeModel}
-                isDirty={Boolean(lastSavedSnapshot && JSON.stringify(activeModel) !== lastSavedSnapshot)}
+                isDirty={isDirty}
                 turnstileSiteKey={siteKey}
                 onChangeModel={(next) => setActiveModel(next)}
               />

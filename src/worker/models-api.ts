@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Env } from './types';
 import { aiAnalyses, auditLogs, models, modelVersions } from '../db/schema';
-import { createEmptyThreatModel, ThreatModelSchema } from '../shared/model-schema';
+import { createEmptyThreatModel, ThreatModelSchema, type ThreatModel } from '../shared/model-schema';
+import { repairDiagramReferences, validateDiagramReferences } from '../shared/diagram-lint';
 import { evaluateQualityGate } from '../shared/quality-gate';
 import { getWorkedSampleModels } from '../shared/sample-models';
 import { loadBundledPacks } from '../packs/loader';
@@ -188,10 +189,19 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       .orderBy(desc(modelVersions.versionNumber))
       .all();
 
+    const parsedModel = JSON.parse(contentText) as ThreatModel;
+    const repairedWarnings: string[] = [];
+    const repairedDiagrams = parsedModel.diagrams.map((diag) => {
+      const res = repairDiagramReferences(diag);
+      repairedWarnings.push(...res.warnings);
+      return res.diagram;
+    });
+
     return c.json({
-      model: JSON.parse(contentText),
+      model: { ...parsedModel, diagrams: repairedDiagrams },
       versionNumber: version.versionNumber,
       versions: versionsList,
+      repairedWarnings,
     });
   });
 
@@ -216,7 +226,8 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
 
     const UpdatePayloadSchema = z.object({
       model: ThreatModelSchema,
-      changeSummary: z.string().min(1).max(300).default('Autosave'),
+      baseVersion: z.number().int().positive(),
+      changeSummary: z.string().min(1).max(300).default('Save'),
       actorName: z.string().min(1).max(120).optional(),
     });
 
@@ -225,9 +236,23 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       return c.json({ error: 'Schema validation failed', issues: parsed.error.issues }, 400);
     }
 
+    const referenceErrors: string[] = [];
+    for (const diag of parsed.data.model.diagrams) {
+      referenceErrors.push(...validateDiagramReferences(diag));
+    }
+    if (referenceErrors.length > 0) {
+      return c.json(
+        {
+          error: referenceErrors[0] ?? 'Diagram contains invalid element references.',
+          referenceErrors,
+        },
+        400,
+      );
+    }
+
     const db = drizzle(c.env.DB);
     const existing = await db.select().from(models).where(eq(models.id, id)).get();
-    if (!existing) {
+    if (!existing || !existing.currentVersionId) {
       return c.json({ error: 'Model not found' }, 404);
     }
 
@@ -249,7 +274,18 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       .orderBy(desc(modelVersions.versionNumber))
       .get();
 
-    const nextVersionNum = (latestVersion?.versionNumber ?? 0) + 1;
+    const currentVersionNum = latestVersion?.versionNumber ?? 0;
+    if (parsed.data.baseVersion !== currentVersionNum) {
+      return c.json(
+        {
+          error: `Save conflict: model is currently at version ${currentVersionNum}, but you edited version ${parsed.data.baseVersion}.`,
+          latestVersionNumber: currentVersionNum,
+        },
+        409,
+      );
+    }
+
+    const nextVersionNum = currentVersionNum + 1;
     const now = new Date().toISOString();
     const actor = parsed.data.actorName ?? parsed.data.model.metadata.authorName;
 
@@ -289,7 +325,7 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       createdAt: now,
     });
 
-    await db
+    const updateResult = await db
       .update(models)
       .set({
         title: updatedModel.metadata.title,
@@ -299,7 +335,19 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
         qualityScore: qg.score,
         updatedAt: now,
       })
-      .where(eq(models.id, id));
+      .where(and(eq(models.id, id), eq(models.currentVersionId, existing.currentVersionId)))
+      .run();
+
+    if ((updateResult.meta?.changes ?? 0) !== 1) {
+      await db.delete(modelVersions).where(eq(modelVersions.id, versionId));
+      return c.json(
+        {
+          error: 'Concurrent save conflict detected. Please reload the latest version.',
+          latestVersionNumber: currentVersionNum,
+        },
+        409,
+      );
+    }
 
     await db
       .update(aiAnalyses)

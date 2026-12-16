@@ -25,6 +25,7 @@ interface QualityAndExportViewProps {
   model: ThreatModel;
   onChange: (next: ThreatModel) => void;
   onSaveStatus: (status: ThreatModel['metadata']['status']) => Promise<void>;
+  onImportAsNewModel?: (imported: ThreatModel) => Promise<void>;
 }
 
 function downloadTextFile(filename: string, content: string, mime: string) {
@@ -41,6 +42,7 @@ export function QualityAndExportView({
   model,
   onChange,
   onSaveStatus,
+  onImportAsNewModel,
 }: QualityAndExportViewProps) {
   const qg = evaluateQualityGate(model);
   const [workshopMode, setWorkshopMode] = useState(false);
@@ -308,7 +310,7 @@ export function QualityAndExportView({
               {uploadPreview.warnings.length > 0 && (
                 <p className="text-amber-200">{uploadPreview.warnings.join(' ')}</p>
               )}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -325,6 +327,19 @@ export function QualityAndExportView({
                 >
                   Confirm Replace Current Model
                 </button>
+                {onImportAsNewModel && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const imported = uploadPreview.model;
+                      setUploadPreview(null);
+                      void onImportAsNewModel(imported);
+                    }}
+                    className="rounded bg-sky-600 px-3 py-1 font-semibold text-white"
+                  >
+                    Import as New Model
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setUploadPreview(null)}

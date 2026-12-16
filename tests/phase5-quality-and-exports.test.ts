@@ -136,7 +136,7 @@ describe('Quality Gate API Enforcement & Sample Seeding', () => {
           Origin: 'http://localhost',
           Cookie: sessionCookie,
         },
-        body: JSON.stringify({ model: created.model, changeSummary: 'Try approve' }),
+        body: JSON.stringify({ model: created.model, baseVersion: 1, changeSummary: 'Try approve' }),
       },
       testEnv,
     );

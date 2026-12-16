@@ -1,8 +1,8 @@
 import { ThreatModelSchema, type ThreatModel } from './model-schema';
-import { sanitiseText } from './importers';
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_JSON_DEPTH = 32;
+const SUPPORTED_MIGRATION_VERSIONS = new Set(['0.9.0', '1.0.0']);
 
 export interface JsonUploadPreview {
   model: ThreatModel;
@@ -27,23 +27,6 @@ function measureJsonDepth(value: unknown, current = 0): number {
     if (max > MAX_JSON_DEPTH) return max;
   }
   return max;
-}
-
-function sanitiseStringsDeep(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return sanitiseText(value, 2000);
-  }
-  if (Array.isArray(value)) {
-    return value.map(sanitiseStringsDeep);
-  }
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = sanitiseStringsDeep(v);
-    }
-    return out;
-  }
-  return value;
 }
 
 export function exportModelJson(model: ThreatModel): string {
@@ -71,19 +54,30 @@ export function parseAndMigrateUploadedJson(rawText: string): JsonUploadPreview 
     throw new Error('JSON nesting depth exceeds maximum allowed limit (32).');
   }
 
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Uploaded JSON must be an object.');
+  }
+
+  const record = { ...(parsed as Record<string, unknown>) };
   const warnings: string[] = [];
   let migratedFrom: string | undefined;
-  const sanitised = sanitiseStringsDeep(parsed) as Record<string, unknown>;
 
-  if (typeof sanitised.schemaVersion === 'string' && sanitised.schemaVersion !== '1.0.0') {
-    migratedFrom = sanitised.schemaVersion;
-    warnings.push(`Migrated schema from ${migratedFrom} to 1.0.0.`);
-    sanitised.schemaVersion = '1.0.0';
+  if (typeof record.schemaVersion === 'string') {
+    if (!SUPPORTED_MIGRATION_VERSIONS.has(record.schemaVersion)) {
+      throw new Error(
+        `Unsupported schemaVersion "${record.schemaVersion}". Only 0.9.0 and 1.0.0 are supported.`,
+      );
+    }
+    if (record.schemaVersion !== '1.0.0') {
+      migratedFrom = record.schemaVersion;
+      warnings.push(`Migrated schema from ${migratedFrom} to 1.0.0.`);
+      record.schemaVersion = '1.0.0';
+    }
   }
-  if (!sanitised.attribution) {
-    sanitised.attribution = 'Created by Ian Loe, Tactics Solutions';
+  if (!record.attribution) {
+    record.attribution = 'Created by Ian Loe, Tactics Solutions';
   }
 
-  const model = ThreatModelSchema.parse(sanitised);
+  const model = ThreatModelSchema.parse(record);
   return migratedFrom ? { model, migratedFrom, warnings } : { model, warnings };
 }
