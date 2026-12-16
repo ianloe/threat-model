@@ -133,7 +133,19 @@ export function buildRedactedAiPayload(model: ThreatModel) {
 export function verifyCitedIdsAgainstPacks(
   analysis: AiAnalysisOutput,
   registry: PackRegistry,
-): { verifiedIds: string[]; unknownIds: string[] } {
+  model?: ThreatModel,
+): { verifiedIds: string[]; modelEntityIds: string[]; unknownIds: string[] } {
+  const modelIds = new Set<string>();
+  if (model) {
+    for (const a of model.scope.assets) modelIds.add(a.id);
+    for (const d of model.diagrams) {
+      for (const n of d.nodes) modelIds.add(n.id);
+      for (const e of d.edges) modelIds.add(e.id);
+    }
+    for (const t of model.threats) modelIds.add(t.id);
+    for (const c of model.controls) modelIds.add(c.id);
+  }
+
   const allCited = new Set<string>();
   for (const r of analysis.topRisks) {
     for (const id of r.citedIds) allCited.add(id);
@@ -143,13 +155,16 @@ export function verifyCitedIdsAgainstPacks(
   }
 
   const verifiedIds: string[] = [];
+  const modelEntityIds: string[] = [];
   const unknownIds: string[] = [];
   for (const id of allCited) {
     if (registry.findEntry(id)) {
       verifiedIds.push(id);
+    } else if (modelIds.has(id)) {
+      modelEntityIds.push(id);
     } else {
       unknownIds.push(id);
     }
   }
-  return { verifiedIds, unknownIds };
+  return { verifiedIds, modelEntityIds, unknownIds };
 }

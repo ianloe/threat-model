@@ -120,7 +120,7 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
       );
     }
     const registry = loadBundledPacks();
-    const citationCheck = verifyCitedIdsAgainstPacks(aiResult.output, registry);
+    const citationCheck = verifyCitedIdsAgainstPacks(aiResult.output, registry, modelDoc);
 
     const analysisId = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -128,6 +128,7 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
       ...aiResult.output,
       redactedCount,
       verifiedIds: citationCheck.verifiedIds,
+      modelEntityIds: citationCheck.modelEntityIds,
       unknownIds: citationCheck.unknownIds,
     };
 

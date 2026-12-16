@@ -45,9 +45,10 @@ describe('AI Secret Redaction & Citation Verification', () => {
       ],
     });
 
-    const check = verifyCitedIdsAgainstPacks(parsed, registry);
+    const check = verifyCitedIdsAgainstPacks(parsed, registry, getWorkedSampleModels({})[2]);
     expect(check.verifiedIds).toContain('LLM01:2025');
     expect(check.unknownIds).toContain('LLM99:2099');
+    expect(check.unknownIds).not.toContain('n-llm');
   });
 
   it('redacts sample models cleanly for AI submission', () => {
