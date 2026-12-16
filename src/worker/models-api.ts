@@ -355,4 +355,41 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       model: JSON.parse(contentText),
     });
   });
+
+  app.delete('/api/models/:id', async (c) => {
+    const id = c.req.param('id');
+    const db = drizzle(c.env.DB);
+    const existing = await db.select().from(models).where(eq(models.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Model not found' }, 404);
+    }
+
+    if (c.env.R2) {
+      const versions = await db
+        .select({ r2Key: modelVersions.r2Key })
+        .from(modelVersions)
+        .where(eq(modelVersions.modelId, id))
+        .all();
+      for (const v of versions) {
+        if (v.r2Key) {
+          await c.env.R2.delete(v.r2Key);
+        }
+      }
+    }
+
+    await db.delete(aiAnalyses).where(eq(aiAnalyses.modelId, id));
+    await db.delete(modelVersions).where(eq(modelVersions.modelId, id));
+    await db.delete(models).where(eq(models.id, id));
+
+    await db.insert(auditLogs).values({
+      id: crypto.randomUUID(),
+      modelId: null,
+      eventType: 'model.delete',
+      actor: existing.authorName,
+      detailsJson: JSON.stringify({ deletedModelId: id, title: existing.title }),
+      createdAt: new Date().toISOString(),
+    });
+
+    return c.json({ deleted: true, id });
+  });
 }

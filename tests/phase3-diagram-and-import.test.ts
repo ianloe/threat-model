@@ -291,5 +291,22 @@ describe('Models Persistence API (D1)', () => {
     const loaded = (await getRes.json()) as { versionNumber: number; versions: unknown[] };
     expect(loaded.versionNumber).toBe(2);
     expect(loaded.versions).toHaveLength(2);
+
+    const delRes = await app.request(
+      `http://localhost/api/models/${created.id}`,
+      {
+        method: 'DELETE',
+        headers: { Origin: 'http://localhost', Cookie: sessionCookie },
+      },
+      testEnv,
+    );
+    expect(delRes.status).toBe(200);
+
+    const afterDel = await app.request(
+      `http://localhost/api/models/${created.id}`,
+      { headers: { Cookie: sessionCookie } },
+      testEnv,
+    );
+    expect(afterDel.status).toBe(404);
   });
 });

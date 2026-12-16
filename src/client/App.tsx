@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon, BookOpen } from 'lucide-react';
+import { ShieldCheck, Layers, Info, LogOut, Database, Plus, Sun, Moon, BookOpen, Trash2 } from 'lucide-react';
 import type { ThreatModel } from '../shared/model-schema';
 import { ScopingWizard } from './components/ScopingWizard';
 import { DiagramEditor } from './components/DiagramEditor';
@@ -230,6 +230,19 @@ export function App() {
       setActiveModel(data.model);
       setModelVersions(data.versions);
       setStudioSubTab('diagram');
+    }
+  }
+
+  async function handleDeleteModel(id: string, title: string) {
+    if (!window.confirm(`Delete "${title}"? This removes all saved versions and AI analyses.`)) {
+      return;
+    }
+    const res = await fetch(`/api/models/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (activeModel?.metadata.id === id) {
+        setActiveModel(null);
+      }
+      await refreshModelsList();
     }
   }
 
@@ -633,13 +646,24 @@ export function App() {
                           Author: {m.authorName} | Status: {m.status}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenModel(m.id)}
-                        className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-slate-700"
-                      >
-                        Open Studio
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenModel(m.id)}
+                          className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-slate-700"
+                        >
+                          Open Studio
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteModel(m.id, m.title)}
+                          aria-label={`Delete ${m.title}`}
+                          className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 px-2.5 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   </li>
                 ))}
