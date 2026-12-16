@@ -89,6 +89,7 @@ export const DfdEdgeSchema = z.object({
   source: z.string().min(1),
   target: z.string().min(1),
   label: z.string().max(200).default(''),
+  description: z.string().max(1000).optional(),
   protocol: z.string().max(100).default('HTTPS'),
   dataClassification: z.string().max(100).default('internal'),
   authentication: z.string().max(200).default(''),

@@ -12,7 +12,7 @@ import {
 } from './crypto';
 import { parseAllowedHostnames, verifyTurnstileToken } from './turnstile';
 import { csrfOriginMiddleware, securityHeadersMiddleware } from './security';
-import { auditLogs, models, rateLimitEvents } from '../db/schema';
+import { auditLogs, models, rateLimitEvents, revokedSessions } from '../db/schema';
 import { loadBundledPacks } from '../packs/loader';
 import { registerModelsRoutes } from './models-api';
 import { registerPdfExportRoute } from './pdf-export';
@@ -52,6 +52,17 @@ export function createApp() {
     const session = await verifySessionToken(token, c.env.SESSION_SIGNING_KEY ?? '');
     if (!session) {
       return c.json({ authenticated: false });
+    }
+    if (session.jti) {
+      const db = drizzle(c.env.DB);
+      const revoked = await db
+        .select({ jti: revokedSessions.jti })
+        .from(revokedSessions)
+        .where(eq(revokedSessions.jti, session.jti))
+        .get();
+      if (revoked) {
+        return c.json({ authenticated: false });
+      }
     }
     return c.json({ authenticated: true, expiresAt: session.exp });
   });
@@ -99,28 +110,24 @@ export function createApp() {
     );
 
     if (!passwordValid) {
-      const nextAttempts = (existingLimit?.attempts ?? 0) + 1;
-      const lockedUntil =
-        nextAttempts >= MAX_FAILED_ATTEMPTS
-          ? new Date(now.getTime() + LOCKOUT_SECONDS * 1000).toISOString()
-          : null;
+      const nowIso = now.toISOString();
+      const lockoutIso = new Date(now.getTime() + LOCKOUT_SECONDS * 1000).toISOString();
+      const atomicRes = await c.env.DB.prepare(
+        `INSERT INTO rate_limit_events (key, attempts, locked_until, updated_at)
+         VALUES (?, 1, NULL, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           attempts = rate_limit_events.attempts + 1,
+           locked_until = CASE
+             WHEN rate_limit_events.attempts + 1 >= ? THEN ?
+             ELSE rate_limit_events.locked_until
+           END,
+           updated_at = excluded.updated_at
+         RETURNING attempts, locked_until`,
+      )
+        .bind(rateKey, nowIso, MAX_FAILED_ATTEMPTS, lockoutIso)
+        .first<{ attempts: number; locked_until: string | null }>();
 
-      await db
-        .insert(rateLimitEvents)
-        .values({
-          key: rateKey,
-          attempts: nextAttempts,
-          lockedUntil,
-          updatedAt: now.toISOString(),
-        })
-        .onConflictDoUpdate({
-          target: rateLimitEvents.key,
-          set: {
-            attempts: nextAttempts,
-            lockedUntil,
-            updatedAt: now.toISOString(),
-          },
-        });
+      const nextAttempts = atomicRes?.attempts ?? 1;
 
       await db.insert(auditLogs).values({
         id: crypto.randomUUID(),
@@ -128,8 +135,19 @@ export function createApp() {
         eventType: 'auth.login.fail',
         actor: 'anonymous',
         detailsJson: JSON.stringify({ attempts: nextAttempts }),
-        createdAt: now.toISOString(),
+        createdAt: nowIso,
       });
+
+      if (nextAttempts >= MAX_FAILED_ATTEMPTS && atomicRes?.locked_until) {
+        await db.insert(auditLogs).values({
+          id: crypto.randomUUID(),
+          modelId: null,
+          eventType: 'auth.login.locked',
+          actor: 'anonymous',
+          detailsJson: JSON.stringify({ attempts: nextAttempts, lockedUntil: atomicRes.locked_until }),
+          createdAt: nowIso,
+        });
+      }
 
       return c.json({ error: 'Invalid passphrase' }, 401);
     }
@@ -160,6 +178,19 @@ export function createApp() {
   });
 
   app.post('/api/auth/logout', async (c) => {
+    const token = getCookie(c, SESSION_COOKIE_NAME);
+    const session = await verifySessionToken(token, c.env.SESSION_SIGNING_KEY ?? '');
+    if (session?.jti) {
+      const db = drizzle(c.env.DB);
+      await db
+        .insert(revokedSessions)
+        .values({
+          jti: session.jti,
+          expiresAt: session.exp,
+          revokedAt: new Date().toISOString(),
+        })
+        .onConflictDoNothing();
+    }
     deleteCookie(c, SESSION_COOKIE_NAME, { path: '/' });
     return c.json({ authenticated: false });
   });
@@ -180,6 +211,17 @@ export function createApp() {
     const session = await verifySessionToken(token, c.env.SESSION_SIGNING_KEY ?? '');
     if (!session) {
       return c.json({ error: 'Authentication required' }, 401);
+    }
+    if (session.jti) {
+      const db = drizzle(c.env.DB);
+      const revoked = await db
+        .select({ jti: revokedSessions.jti })
+        .from(revokedSessions)
+        .where(eq(revokedSessions.jti, session.jti))
+        .get();
+      if (revoked) {
+        return c.json({ error: 'Session has been revoked' }, 401);
+      }
     }
 
     return next();

@@ -3,9 +3,22 @@ import { drizzle } from 'drizzle-orm/d1';
 import { eq } from 'drizzle-orm';
 import type { Env } from './types';
 import { auditLogs, models, modelVersions } from '../db/schema';
+import { sha256Hex } from './crypto';
 import { buildPdfHtml } from '../shared/exporters';
 import { attachHistoryAndAnalyses } from './models-api';
 import type { ThreatModel } from '../shared/model-schema';
+
+const PDF_RATE_LIMIT_MAX = 20;
+const PDF_RATE_WINDOW_MINUTES = 10;
+
+export function sanitisePdfFilename(slug: string): string {
+  const safe = slug
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+  return `${safe || 'threat-model'}.pdf`;
+}
 
 interface BrowserRunPage {
   setRequestInterception: (enabled: boolean) => Promise<void>;
@@ -52,6 +65,24 @@ export async function buildPdfHtmlForModelId(
 export function registerPdfExportRoute(app: Hono<{ Bindings: Env }>) {
   app.post('/api/models/:id/export/pdf', async (c) => {
     const id = c.req.param('id');
+    const clientIp = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? 'unknown';
+    const windowBucket = Math.floor(Date.now() / (PDF_RATE_WINDOW_MINUTES * 60_000));
+    const pdfRateKey = `pdf:${await sha256Hex(clientIp)}:${windowBucket}`;
+    const nowIso = new Date().toISOString();
+    const rateRow = await c.env.DB.prepare(
+      `INSERT INTO rate_limit_events (key, attempts, locked_until, updated_at)
+       VALUES (?, 1, NULL, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         attempts = rate_limit_events.attempts + 1,
+         updated_at = excluded.updated_at
+       RETURNING attempts`,
+    )
+      .bind(pdfRateKey, nowIso)
+      .first<{ attempts: number }>();
+    if ((rateRow?.attempts ?? 1) > PDF_RATE_LIMIT_MAX) {
+      return c.json({ error: 'PDF export rate limit exceeded. Please wait a few minutes.' }, 429);
+    }
+
     const db = drizzle(c.env.DB);
     const built = await buildPdfHtmlForModelId(db, id);
     if (!built) {
@@ -67,8 +98,9 @@ export function registerPdfExportRoute(app: Hono<{ Bindings: Env }>) {
     const puppeteerMod = (await import('@cloudflare/puppeteer')) as {
       default: { launch: (binding: Fetcher) => Promise<BrowserRunInstance> };
     };
-    const browser = await puppeteerMod.default.launch(c.env.BROWSER);
+    let browser: BrowserRunInstance | null = null;
     try {
+      browser = await puppeteerMod.default.launch(c.env.BROWSER);
       const page = await browser.newPage();
       await page.setRequestInterception(true);
       page.on('request', (req) => {
@@ -98,11 +130,23 @@ export function registerPdfExportRoute(app: Hono<{ Bindings: Env }>) {
         status: 200,
         headers: {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="${slug}.pdf"`,
+          'Content-Disposition': `attachment; filename="${sanitisePdfFilename(slug)}"`,
         },
       });
+    } catch (err) {
+      return c.json(
+        {
+          error:
+            err instanceof Error
+              ? `PDF rendering failed: ${err.message}`
+              : 'PDF rendering failed. Please try again.',
+        },
+        502,
+      );
     } finally {
-      await browser.close();
+      if (browser) {
+        await browser.close().catch(() => {});
+      }
     }
   });
 }

@@ -116,6 +116,8 @@ function DiagramEditorInner({
   const [showShortcuts, setShowShortcuts] = useState(false);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const dragStartDiagramsRef = useRef<Diagram[] | null>(null);
+  const { screenToFlowPosition } = useReactFlow();
 
   const activeDiagram = useMemo(
     () => model.diagrams.find((d) => d.id === activeDiagramId) ?? model.diagrams[0],
@@ -198,7 +200,6 @@ function DiagramEditorInner({
       };
       if (n.parentId) {
         base.parentId = n.parentId;
-        base.extent = 'parent';
       }
       if (isBoundaryNode(n)) {
         base.style = { width: n.size?.width ?? 420, height: n.size?.height ?? 280 };
@@ -339,6 +340,7 @@ function DiagramEditorInner({
         source: connection.source,
         target: connection.target,
         label: 'Data Flow',
+        description: '',
         protocol: 'HTTPS',
         dataClassification: 'internal',
         authentication: '',
@@ -753,7 +755,10 @@ function DiagramEditorInner({
           onDrop={(e) => {
             e.preventDefault();
             const kind = e.dataTransfer.getData('application/tms-kind') as NodeKind;
-            if (kind) addNode(kind);
+            if (kind) {
+              const dropPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+              addNode(kind, undefined, { x: Math.round(dropPos.x), y: Math.round(dropPos.y) });
+            }
           }}
           className="relative h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950 sm:h-[480px] lg:h-[580px]"
         >
@@ -768,6 +773,75 @@ function DiagramEditorInner({
                 onNodesChange={onNodesChange}
                 onEdgesChange={onEdgesChange}
                 onConnect={onConnect}
+                onNodeDragStart={() => {
+                  dragStartDiagramsRef.current = model.diagrams;
+                }}
+                onNodeDragStop={(_, draggedNode) => {
+                  if (!activeDiagram) return;
+                  const startSnapshot = dragStartDiagramsRef.current;
+                  dragStartDiagramsRef.current = null;
+
+                  const origNode = activeDiagram.nodes.find((n) => n.id === draggedNode.id);
+                  if (!origNode) return;
+
+                  let absX = draggedNode.position.x;
+                  let absY = draggedNode.position.y;
+                  if (origNode.parentId) {
+                    const oldParent = activeDiagram.nodes.find((n) => n.id === origNode.parentId);
+                    if (oldParent) {
+                      absX += oldParent.position.x;
+                      absY += oldParent.position.y;
+                    }
+                  }
+
+                  let nextParentId = origNode.parentId;
+                  let nextX = Math.round(draggedNode.position.x);
+                  let nextY = Math.round(draggedNode.position.y);
+
+                  if (!isBoundaryNode(origNode)) {
+                    const centerX = absX + 84;
+                    const centerY = absY + 28;
+                    const targetBoundary = activeDiagram.nodes.find((b) => {
+                      if (!isBoundaryNode(b) || b.id === origNode.id) return false;
+                      const bw = b.size?.width ?? 420;
+                      const bh = b.size?.height ?? 280;
+                      return (
+                        centerX >= b.position.x &&
+                        centerX <= b.position.x + bw &&
+                        centerY >= b.position.y &&
+                        centerY <= b.position.y + bh
+                      );
+                    });
+
+                    if (targetBoundary) {
+                      nextParentId = targetBoundary.id;
+                      nextX = Math.round(absX - targetBoundary.position.x);
+                      nextY = Math.round(absY - targetBoundary.position.y);
+                    } else {
+                      nextParentId = undefined;
+                      nextX = Math.round(absX);
+                      nextY = Math.round(absY);
+                    }
+                  }
+
+                  if (startSnapshot) {
+                    setHistory((prev) => [...prev.slice(-24), startSnapshot]);
+                    setFuture([]);
+                  }
+
+                  commitDiagramChange((d) => {
+                    const nextNodes = d.nodes.map((n) =>
+                      n.id === origNode.id
+                        ? { ...n, parentId: nextParentId, position: { x: nextX, y: nextY } }
+                        : n,
+                    );
+                    return {
+                      ...d,
+                      nodes: nextNodes,
+                      edges: computeBoundaryCrossings(nextNodes, d.edges),
+                    };
+                  }, false);
+                }}
                 onNodeClick={(_, n) => {
                   setSelectedNodeId(n.id);
                   setSelectedEdgeId(null);
@@ -861,6 +935,114 @@ function DiagramEditorInner({
                   className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
                 />
               </label>
+              <label className="block">
+                <span className="text-slate-400">Description</span>
+                <textarea
+                  rows={2}
+                  value={selectedNode.description ?? ''}
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      nodes: d.nodes.map((n) =>
+                        n.id === selectedNode.id ? { ...n, description: e.target.value } : n,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="text-slate-400">Authentication</span>
+                <input
+                  value={selectedNode.properties.authentication}
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      nodes: d.nodes.map((n) =>
+                        n.id === selectedNode.id
+                          ? {
+                              ...n,
+                              properties: { ...n.properties, authentication: e.target.value },
+                            }
+                          : n,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="text-slate-400">Encryption</span>
+                <input
+                  value={selectedNode.properties.encryption}
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      nodes: d.nodes.map((n) =>
+                        n.id === selectedNode.id
+                          ? {
+                              ...n,
+                              properties: { ...n.properties, encryption: e.target.value },
+                            }
+                          : n,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="text-slate-400">Data Classification</span>
+                <select
+                  value={selectedNode.properties.dataClassification}
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      nodes: d.nodes.map((n) =>
+                        n.id === selectedNode.id
+                          ? {
+                              ...n,
+                              properties: {
+                                ...n.properties,
+                                dataClassification: e.target.value,
+                              },
+                            }
+                          : n,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                >
+                  <option value="public">Public</option>
+                  <option value="internal">Internal</option>
+                  <option value="confidential">Confidential</option>
+                  <option value="restricted">Restricted</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-slate-400">Not-Applicable Reason</span>
+                <input
+                  value={selectedNode.properties.notApplicableReason ?? ''}
+                  placeholder="Optional reason if excluded from threat assessment"
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      nodes: d.nodes.map((n) =>
+                        n.id === selectedNode.id
+                          ? {
+                              ...n,
+                              properties: {
+                                ...n.properties,
+                                notApplicableReason: e.target.value || undefined,
+                              },
+                            }
+                          : n,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                />
+              </label>
               {!isBoundaryNode(selectedNode) && (
                 <button
                   type="button"
@@ -906,6 +1088,62 @@ function DiagramEditorInner({
                   />
                 </label>
               ))}
+              <label className="block">
+                <span className="text-slate-400">Data Classification</span>
+                <select
+                  value={selectedEdge.dataClassification}
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      edges: d.edges.map((ed) =>
+                        ed.id === selectedEdge.id
+                          ? { ...ed, dataClassification: e.target.value }
+                          : ed,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                >
+                  <option value="public">Public</option>
+                  <option value="internal">Internal</option>
+                  <option value="confidential">Confidential</option>
+                  <option value="restricted">Restricted</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-slate-400">Description</span>
+                <textarea
+                  rows={2}
+                  value={selectedEdge.description ?? ''}
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      edges: d.edges.map((ed) =>
+                        ed.id === selectedEdge.id ? { ...ed, description: e.target.value } : ed,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="text-slate-400">Not-Applicable Reason</span>
+                <input
+                  value={selectedEdge.notApplicableReason ?? ''}
+                  placeholder="Optional reason if excluded from threat assessment"
+                  onChange={(e) =>
+                    commitDiagramChange((d) => ({
+                      ...d,
+                      edges: d.edges.map((ed) =>
+                        ed.id === selectedEdge.id
+                          ? { ...ed, notApplicableReason: e.target.value || undefined }
+                          : ed,
+                      ),
+                    }))
+                  }
+                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
+                />
+              </label>
               <button
                 type="button"
                 onClick={() => removeEdge(selectedEdge.id)}

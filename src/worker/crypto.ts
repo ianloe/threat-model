@@ -110,6 +110,7 @@ export async function verifyPassword(password: string, storedHash: string): Prom
 }
 
 export interface SessionPayload {
+  jti?: string;
   sub: string;
   iat: number;
   exp: number;
@@ -127,6 +128,7 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 
 export async function signSessionToken(signingKey: string, nowSeconds = Math.floor(Date.now() / 1000)): Promise<string> {
   const payload: SessionPayload = {
+    jti: crypto.randomUUID(),
     sub: 'studio-user',
     iat: nowSeconds,
     exp: nowSeconds + SESSION_TTL_SECONDS,

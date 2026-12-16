@@ -41,6 +41,11 @@ CREATE TABLE IF NOT EXISTS rate_limit_events (
   locked_until TEXT,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  jti TEXT PRIMARY KEY NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at TEXT NOT NULL
+);
 `;
 
 describe('Crypto & Session Security', () => {

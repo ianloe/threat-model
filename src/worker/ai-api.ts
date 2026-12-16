@@ -117,13 +117,20 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
     }
 
     const db = drizzle(c.env.DB);
-    const todayPrefix = new Date().toISOString().slice(0, 10);
-    const recentRuns = await db
-      .select({ createdAt: aiAnalyses.createdAt })
-      .from(aiAnalyses)
-      .all();
-    const todayCount = recentRuns.filter((r) => r.createdAt.startsWith(todayPrefix)).length;
-    if (todayCount >= DAILY_AI_LIMIT) {
+    const nowIso = new Date().toISOString();
+    const dailyKey = `ai_daily:${nowIso.slice(0, 10)}`;
+    const dailyCounter = await c.env.DB.prepare(
+      `INSERT INTO rate_limit_events (key, attempts, locked_until, updated_at)
+       VALUES (?, 1, NULL, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         attempts = rate_limit_events.attempts + 1,
+         updated_at = excluded.updated_at
+       RETURNING attempts`,
+    )
+      .bind(dailyKey, nowIso)
+      .first<{ attempts: number }>();
+
+    if ((dailyCounter?.attempts ?? 1) > DAILY_AI_LIMIT) {
       return c.json({ error: 'Daily AI analysis cap reached' }, 429);
     }
 

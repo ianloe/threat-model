@@ -73,3 +73,9 @@ export const rateLimitEvents = sqliteTable('rate_limit_events', {
   lockedUntil: text('locked_until'),
   updatedAt: text('updated_at').notNull(),
 });
+
+export const revokedSessions = sqliteTable('revoked_sessions', {
+  jti: text('jti').primaryKey(),
+  expiresAt: integer('expires_at').notNull(),
+  revokedAt: text('revoked_at').notNull(),
+});

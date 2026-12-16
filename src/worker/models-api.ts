@@ -312,17 +312,6 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       return c.json({ error: 'Model not found' }, 404);
     }
 
-    const qg = evaluateQualityGate(parsed.data.model, Boolean(existing.isStale));
-    if (parsed.data.model.metadata.status === 'approved' && !qg.passed) {
-      return c.json(
-        {
-          error: 'Quality Gate blocked Approved status until mandatory checks pass.',
-          qualityGate: qg,
-        },
-        422,
-      );
-    }
-
     const latestVersion = await db
       .select()
       .from(modelVersions)
@@ -341,14 +330,56 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       );
     }
 
-    const nextVersionNum = currentVersionNum + 1;
-    const now = new Date().toISOString();
-    const actor = parsed.data.actorName ?? parsed.data.model.metadata.authorName;
+    let prevContentText = latestVersion?.contentJson ?? null;
+    if (!prevContentText && latestVersion?.r2Key && c.env.R2) {
+      const prevObj = await c.env.R2.get(latestVersion.r2Key);
+      prevContentText = prevObj ? await prevObj.text() : null;
+    }
 
-    const updatedModel = {
+    let nextIsStale = existing.isStale;
+    let nextStatus = parsed.data.model.metadata.status;
+    if (prevContentText) {
+      const prevModel = JSON.parse(prevContentText) as ThreatModel;
+      const diagramOrScopeChanged =
+        JSON.stringify(prevModel.diagrams) !== JSON.stringify(parsed.data.model.diagrams) ||
+        JSON.stringify(prevModel.scope) !== JSON.stringify(parsed.data.model.scope);
+      const wasReviewedOrApproved =
+        existing.status === 'approved' || Boolean(existing.reviewerName);
+      if (diagramOrScopeChanged && wasReviewedOrApproved) {
+        nextIsStale = 1;
+        if (nextStatus === 'approved') {
+          nextStatus = 'in_review';
+        }
+      }
+    }
+
+    const modelToValidate: ThreatModel = {
       ...parsed.data.model,
       metadata: {
         ...parsed.data.model.metadata,
+        status: nextStatus,
+      },
+    };
+
+    const qg = evaluateQualityGate(modelToValidate, Boolean(nextIsStale));
+    if (nextStatus === 'approved' && !qg.passed) {
+      return c.json(
+        {
+          error: 'Quality Gate blocked Approved status until mandatory checks pass.',
+          qualityGate: qg,
+        },
+        422,
+      );
+    }
+
+    const nextVersionNum = currentVersionNum + 1;
+    const now = new Date().toISOString();
+    const actor = parsed.data.actorName ?? modelToValidate.metadata.authorName;
+
+    const updatedModel = {
+      ...modelToValidate,
+      metadata: {
+        ...modelToValidate.metadata,
         id,
         updatedAt: now,
       },
@@ -389,6 +420,7 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
         currentVersionId: versionId,
         reviewerName: updatedModel.metadata.reviewerName ?? null,
         qualityScore: qg.score,
+        isStale: nextIsStale,
         updatedAt: now,
       })
       .where(and(eq(models.id, id), eq(models.currentVersionId, existing.currentVersionId)))
@@ -427,6 +459,8 @@ export function registerModelsRoutes(app: Hono<{ Bindings: Env }>) {
       versionNumber: nextVersionNum,
       contentHash,
       updatedAt: now,
+      isStale: Boolean(nextIsStale),
+      model: updatedModel,
     });
   });
 

@@ -137,6 +137,122 @@ function evaluateNodeStride(node: DfdNode): ThreatScenario[] {
     );
   }
 
+  if (node.kind === 'llm') {
+    results.push(
+      makeThreat({
+        dedupeKey: `LLM-TAMPER:${node.id}`,
+        title: `Prompt injection and instruction tampering on ${node.label}`,
+        method: 'STRIDE',
+        ruleId: 'STRIDE-T-LLM-01',
+        actor: 'Untrusted user or indirect external content',
+        precondition: `Untrusted input enters ${node.label} prompt context without delimiter isolation`,
+        action: 'Injects adversarial instructions that override system prompt boundaries',
+        target: node.label,
+        impact: 'Unauthorised model behaviour, policy bypass, or downstream tool misuse',
+        severity: 'high',
+        likelihood: 4,
+        impactScore: 4,
+        linkedNodeIds: [node.id],
+        references: [{ catalogue: 'OWASP LLM Top 10:2025', year: 2025, id: 'LLM01:2025', verified: true }],
+      }),
+      makeThreat({
+        dedupeKey: `LLM-DISCL:${node.id}`,
+        title: `Sensitive context or system prompt disclosure from ${node.label}`,
+        method: 'STRIDE',
+        ruleId: 'STRIDE-I-LLM-01',
+        actor: 'Authenticated or unauthenticated user',
+        precondition: `${node.label} holds confidential retrieval context or system instructions`,
+        action: 'Extracts sensitive context or hidden instructions through crafted queries',
+        target: node.label,
+        impact: 'Exposure of confidential business or personal data',
+        severity: 'high',
+        likelihood: 3,
+        impactScore: 4,
+        linkedNodeIds: [node.id],
+        references: [{ catalogue: 'OWASP LLM Top 10:2025', year: 2025, id: 'LLM02:2025', verified: true }],
+      }),
+    );
+  }
+
+  if (node.kind === 'agent') {
+    results.push(
+      makeThreat({
+        dedupeKey: `AGENT-EOP:${node.id}`,
+        title: `Excessive agency and privilege escalation in ${node.label}`,
+        method: 'STRIDE',
+        ruleId: 'STRIDE-E-AGT-01',
+        actor: 'External attacker or hijacked upstream prompt',
+        precondition: `${node.label} can invoke state-changing actions without human confirmation`,
+        action: 'Triggers high-impact actions beyond the user intent or least-privilege scope',
+        target: node.label,
+        impact: 'Unauthorised state modification or lateral movement',
+        severity: 'critical',
+        likelihood: 3,
+        impactScore: 5,
+        linkedNodeIds: [node.id],
+        references: [{ catalogue: 'OWASP Agentic Top 10:2026', year: 2026, id: 'ASI01', verified: true }],
+      }),
+      makeThreat({
+        dedupeKey: `AGENT-REPUD:${node.id}`,
+        title: `Missing action attribution and audit trail on ${node.label}`,
+        method: 'STRIDE',
+        ruleId: 'STRIDE-R-AGT-01',
+        actor: 'Malicious operator or compromised agent session',
+        precondition: `${node.label} executes autonomous steps without immutable correlation logs`,
+        action: 'Performs multi-step operations that cannot be traced back to an approving principal',
+        target: node.label,
+        impact: 'Inability to investigate or attribute security incidents',
+        severity: 'medium',
+        likelihood: 3,
+        impactScore: 3,
+        linkedNodeIds: [node.id],
+        references: [{ catalogue: 'OWASP ASVS 5.0.0', year: 2025, id: 'V16.1.1', verified: true }],
+      }),
+    );
+  }
+
+  if (node.kind === 'tool') {
+    results.push(
+      makeThreat({
+        dedupeKey: `TOOL-TAMPER:${node.id}`,
+        title: `Unsafe parameter injection into tool ${node.label}`,
+        method: 'STRIDE',
+        ruleId: 'STRIDE-T-TOOL-01',
+        actor: 'Prompt-injected model or untrusted caller',
+        precondition: `${node.label} accepts model-generated arguments without strict schema and path validation`,
+        action: 'Supplies crafted arguments causing command, SQL, or SSRF execution',
+        target: node.label,
+        impact: 'Arbitrary code execution or internal resource access',
+        severity: 'critical',
+        likelihood: 3,
+        impactScore: 5,
+        linkedNodeIds: [node.id],
+        references: [{ catalogue: 'OWASP Agentic Top 10:2026', year: 2026, id: 'ASI02', verified: true }],
+      }),
+    );
+  }
+
+  if (node.kind === 'mcp_server') {
+    results.push(
+      makeThreat({
+        dedupeKey: `MCP-SPOOF:${node.id}`,
+        title: `Unauthenticated or poisoned MCP server connection (${node.label})`,
+        method: 'STRIDE',
+        ruleId: 'STRIDE-S-MCP-01',
+        actor: 'Malicious or compromised MCP endpoint',
+        precondition: `${node.label} lacks mutual authentication, signed tool manifests, or capability scoping`,
+        action: 'Impersonates a trusted MCP server or serves poisoned tool descriptions to hijack agent calls',
+        target: node.label,
+        impact: 'Credential theft, covert exfiltration, or arbitrary tool invocation',
+        severity: 'high',
+        likelihood: 3,
+        impactScore: 5,
+        linkedNodeIds: [node.id],
+        references: [{ catalogue: 'OWASP Agentic Top 10:2026', year: 2026, id: 'ASI04', verified: true }],
+      }),
+    );
+  }
+
   return results;
 }
 
