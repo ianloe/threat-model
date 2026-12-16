@@ -29,7 +29,12 @@ pnpm exec wrangler d1 migrations apply threat-modelling-studio-db --remote --env
 pnpm exec wrangler d1 migrations apply threat-modelling-studio-db-preview --remote --env preview
 ```
 
-## 4. Configure Passphrase and Secrets
+## 4. Configure Cloudflare AI Gateway (Required for Production)
+Create a Cloudflare AI Gateway named `threat-model` in the Cloudflare Dashboard under **AI -> AI Gateway -> Create Gateway** with ID `threat-model`.
+- Production uses **Workers AI** (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`, covered by Workers AI's free daily Neuron allocation) routed through `AI_GATEWAY_ID="threat-model"` with per-request prompt logging disabled (`collectLog: false`, `skipCache: true`).
+- If `AI_GATEWAY_ID` is missing in production, AI analysis requests are refused (`503`).
+
+## 5. Configure Passphrase and Secrets
 Generate a salted PBKDF2-SHA256 hash (`100,000` iterations, minimum 16-character passphrase) and session signing key:
 ```bash
 pnpm run setup:password

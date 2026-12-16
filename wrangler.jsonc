@@ -66,8 +66,7 @@
         "APP_ENV": "production",
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGynm9MOSnSPIyNj",
         "TURNSTILE_HOSTNAMES": "threat-model.tacticssolutions.app",
-        "AI_PROVIDER": "openrouter",
-        "OPENROUTER_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "AI_GATEWAY_ID": "threat-model",
         "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
       },
       "d1_databases": [

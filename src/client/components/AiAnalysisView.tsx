@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, Eye, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { ControlItem, ThreatModel } from '../../shared/model-schema';
-import { buildRedactedAiPayload, type AiAnalysisOutput } from '../../shared/ai-analysis';
+import type { AiAnalysisOutput } from '../../shared/ai-analysis';
 
 interface SavedAnalysis {
   id: string;
@@ -18,18 +18,35 @@ interface SavedAnalysis {
   };
 }
 
+interface AiRuntimeInfo {
+  provider: string;
+  aiModel: string;
+  gatewayId: string | null;
+  loggingDisabled: boolean;
+}
+
+interface ServerPreview {
+  payloadText: string;
+  redactedCount: number;
+  inputHash: string;
+}
+
 interface AiAnalysisViewProps {
   model: ThreatModel;
+  isDirty?: boolean;
   turnstileSiteKey: string;
   onChangeModel: (next: ThreatModel) => void;
 }
 
 export function AiAnalysisView({
   model,
+  isDirty = false,
   turnstileSiteKey,
   onChangeModel,
 }: AiAnalysisViewProps) {
   const [analyses, setAnalyses] = useState<SavedAnalysis[]>([]);
+  const [aiConfig, setAiConfig] = useState<AiRuntimeInfo | null>(null);
+  const [serverPreview, setServerPreview] = useState<ServerPreview | null>(null);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
@@ -38,18 +55,26 @@ export function AiAnalysisView({
   const widgetContainerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | undefined>(undefined);
 
-  const { payloadText, redactedCount } = buildRedactedAiPayload(model);
-
   useEffect(() => {
-    async function loadAnalyses() {
-      const res = await fetch(`/api/ai/analyses/${model.metadata.id}`);
-      if (res.ok) {
-        const data = (await res.json()) as { analyses: SavedAnalysis[] };
+    async function loadData() {
+      const [analysesRes, cfgRes, prevRes] = await Promise.all([
+        fetch(`/api/ai/analyses/${model.metadata.id}`),
+        fetch('/api/ai/config'),
+        fetch(`/api/ai/preview/${model.metadata.id}`),
+      ]);
+      if (analysesRes.ok) {
+        const data = (await analysesRes.json()) as { analyses: SavedAnalysis[] };
         setAnalyses(data.analyses);
       }
+      if (cfgRes.ok) {
+        setAiConfig((await cfgRes.json()) as AiRuntimeInfo);
+      }
+      if (prevRes.ok) {
+        setServerPreview((await prevRes.json()) as ServerPreview);
+      }
     }
-    void loadAnalyses();
-  }, [model.metadata.id]);
+    void loadData();
+  }, [model.metadata.id, isDirty]);
 
   useEffect(() => {
     const container = widgetContainerRef.current;
@@ -81,7 +106,7 @@ export function AiAnalysisView({
   }, [turnstileSiteKey]);
 
   async function handleRunAnalysis() {
-    if (!turnstileToken) return;
+    if (!turnstileToken || isDirty) return;
     setError('');
     setRunning(true);
     try {
@@ -151,8 +176,18 @@ export function AiAnalysisView({
           <div>
             <h2 className="text-lg font-semibold text-white">AI Analysis of Threat Model</h2>
             <p className="mt-1 text-xs text-slate-400">
-              Advisory review only. Secrets are redacted before sending, AI Gateway prompt logging is disabled, and suggestions never modify the model until you accept them.
+              Advisory review only. Secrets are redacted on the server before sending, and suggestions never modify the model until you accept them.
             </p>
+            {aiConfig && (
+              <p className="mt-1.5 text-xs text-slate-300">
+                <strong>Provider:</strong> {aiConfig.provider} | <strong>Model:</strong>{' '}
+                {aiConfig.aiModel} | <strong>Gateway:</strong>{' '}
+                {aiConfig.gatewayId ?? 'Not configured'} | <strong>Prompt Logging:</strong>{' '}
+                {aiConfig.loggingDisabled
+                  ? 'Disabled per request (collectLog: false)'
+                  : 'Provider default logging applies (no gateway)'}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -160,21 +195,37 @@ export function AiAnalysisView({
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
           >
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            {showPayload ? 'Hide Redacted Payload' : `Preview Payload (${redactedCount} secrets redacted)`}
+            {showPayload
+              ? 'Hide Server Payload'
+              : `Preview Server Payload (${serverPreview?.redactedCount ?? 0} secrets redacted)`}
           </button>
         </div>
 
-        {showPayload && (
-          <pre className="mt-4 max-h-64 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] text-slate-300">
-            {payloadText}
-          </pre>
+        {showPayload && serverPreview && (
+          <div className="mt-4 space-y-1">
+            <p className="text-[11px] text-slate-400">
+              Server SHA-256 input hash: {serverPreview.inputHash}
+            </p>
+            <pre className="max-h-64 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] text-slate-300">
+              {serverPreview.payloadText}
+            </pre>
+          </div>
+        )}
+
+        {isDirty && (
+          <p
+            role="status"
+            className="mt-4 rounded border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200"
+          >
+            You have unsaved changes. Save the model before running AI analysis so the server previews and analyses your latest version.
+          </p>
         )}
 
         <div className="mt-4 flex flex-wrap items-center gap-4">
           <div ref={widgetContainerRef} className="min-h-[65px] max-w-full overflow-x-auto" />
           <button
             type="button"
-            disabled={running || !turnstileToken}
+            disabled={running || !turnstileToken || isDirty}
             onClick={() => void handleRunAnalysis()}
             className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
           >

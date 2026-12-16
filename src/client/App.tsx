@@ -76,6 +76,7 @@ export function App() {
   const [newModelTitle, setNewModelTitle] = useState('');
   const [newModelAuthor, setNewModelAuthor] = useState('Ian Loe');
   const [activeModel, setActiveModel] = useState<ThreatModel | null>(null);
+  const [lastSavedSnapshot, setLastSavedSnapshot] = useState<string>('');
   const [modelVersions, setModelVersions] = useState<
     Array<{ id: string; versionNumber: number; changeSummary: string; createdAt: string }>
   >([]);
@@ -229,6 +230,7 @@ export function App() {
       const data = (await res.json()) as { id: string; model: ThreatModel };
       setNewModelTitle('');
       setActiveModel(data.model);
+      setLastSavedSnapshot(JSON.stringify(data.model));
       setModelVersions([]);
       setStudioSubTab('scope');
       await refreshModelsList();
@@ -243,6 +245,7 @@ export function App() {
         versions: Array<{ id: string; versionNumber: number; changeSummary: string; createdAt: string }>;
       };
       setActiveModel(data.model);
+      setLastSavedSnapshot(JSON.stringify(data.model));
       setModelVersions(data.versions);
       setStudioSubTab('diagram');
     }
@@ -275,6 +278,7 @@ export function App() {
         }),
       });
       if (res.ok) {
+        setLastSavedSnapshot(JSON.stringify(modelToSave));
         const refreshed = await fetch(`/api/models/${modelToSave.metadata.id}`);
         if (refreshed.ok) {
           const data = (await refreshed.json()) as {
@@ -625,6 +629,7 @@ export function App() {
             {studioSubTab === 'ai' && (
               <AiAnalysisView
                 model={activeModel}
+                isDirty={Boolean(lastSavedSnapshot && JSON.stringify(activeModel) !== lastSavedSnapshot)}
                 turnstileSiteKey={siteKey}
                 onChangeModel={(next) => setActiveModel(next)}
               />

@@ -7,7 +7,7 @@ import { aiAnalyses, auditLogs, models, modelVersions } from '../db/schema';
 import { parseAllowedHostnames, verifyTurnstileToken } from './turnstile';
 import { sha256Hex } from './crypto';
 import { buildRedactedAiPayload, verifyCitedIdsAgainstPacks } from '../shared/ai-analysis';
-import { createAiProvider } from './ai-provider';
+import { createAiProvider, getAiRuntimeConfig } from './ai-provider';
 import { loadBundledPacks } from '../packs/loader';
 import type { ThreatModel } from '../shared/model-schema';
 
@@ -23,6 +23,47 @@ const AcceptSuggestionSchema = z.object({
 const DAILY_AI_LIMIT = 50;
 
 export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
+  app.get('/api/ai/config', (c) => {
+    try {
+      const cfg = getAiRuntimeConfig(c.env);
+      return c.json(cfg);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Invalid AI configuration' },
+        500,
+      );
+    }
+  });
+
+  app.get('/api/ai/preview/:modelId', async (c) => {
+    const modelId = c.req.param('modelId');
+    const db = drizzle(c.env.DB);
+    const modelRow = await db.select().from(models).where(eq(models.id, modelId)).get();
+    if (!modelRow || !modelRow.currentVersionId) {
+      return c.json({ error: 'Threat model not found' }, 404);
+    }
+    const version = await db
+      .select()
+      .from(modelVersions)
+      .where(eq(modelVersions.id, modelRow.currentVersionId))
+      .get();
+    if (!version?.contentJson) {
+      return c.json({ error: 'Model version unavailable' }, 404);
+    }
+
+    const modelDoc = JSON.parse(version.contentJson) as ThreatModel;
+    const { payloadText, redactedCount } = buildRedactedAiPayload(modelDoc);
+    const inputHash = await sha256Hex(payloadText);
+
+    return c.json({
+      modelId: modelRow.id,
+      versionId: version.id,
+      payloadText,
+      redactedCount,
+      inputHash,
+    });
+  });
+
   app.get('/api/ai/analyses/:modelId', async (c) => {
     const modelId = c.req.param('modelId');
     const db = drizzle(c.env.DB);
@@ -107,17 +148,38 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
     const { payloadText, redactedCount } = buildRedactedAiPayload(modelDoc);
     const inputHash = await sha256Hex(payloadText);
 
-    const provider = createAiProvider(c.env);
+    if (c.env.APP_ENV === 'production' && !(c.env.AI_GATEWAY_ID ?? '').trim()) {
+      return c.json(
+        { error: 'AI Gateway is required in production (AI_GATEWAY_ID is missing).' },
+        503,
+      );
+    }
+
+    let provider;
+    try {
+      provider = createAiProvider(c.env);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Invalid AI provider configuration' },
+        503,
+      );
+    }
+
     let aiResult;
     try {
       aiResult = await provider.analyse(payloadText);
     } catch (err) {
-      return c.json(
-        {
-          error: err instanceof Error ? err.message : 'AI analysis provider failed',
-        },
-        502,
-      );
+      const msg = err instanceof Error ? err.message : 'AI analysis provider failed';
+      if (/(429|quota|neuron|allocation|rate limit|daily)/i.test(msg)) {
+        return c.json(
+          {
+            error:
+              'Workers AI daily free allocation has been used up. Please try again tomorrow or upgrade your Workers AI plan.',
+          },
+          429,
+        );
+      }
+      return c.json({ error: msg }, 502);
     }
     const registry = loadBundledPacks();
     const citationCheck = verifyCitedIdsAgainstPacks(aiResult.output, registry, modelDoc);

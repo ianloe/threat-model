@@ -142,13 +142,46 @@ export class OpenRouterAiProvider implements AiProvider {
   }
 }
 
-export function createAiProvider(env: Env): AiProvider {
-  if ((env.AI_PROVIDER === 'openrouter' || env.OPENROUTER_API_KEY) && env.OPENROUTER_API_KEY) {
-    return new OpenRouterAiProvider(
-      env.OPENROUTER_API_KEY,
-      env.OPENROUTER_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b:free',
-    );
+export interface AiRuntimeConfig {
+  provider: 'workers-ai' | 'openrouter';
+  aiModel: string;
+  gatewayId: string | null;
+  loggingDisabled: boolean;
+}
+
+export function getAiRuntimeConfig(env: Env): AiRuntimeConfig {
+  const rawProvider = (env.AI_PROVIDER ?? '').trim();
+  const provider = rawProvider === '' ? 'workers-ai' : rawProvider;
+
+  if (provider === 'workers-ai') {
+    const gatewayId = (env.AI_GATEWAY_ID ?? '').trim() || null;
+    return {
+      provider: 'workers-ai',
+      aiModel: env.WORKERS_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      gatewayId,
+      loggingDisabled: Boolean(gatewayId),
+    };
   }
-  const modelName = env.WORKERS_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-  return new WorkersAiProvider(env.AI, modelName);
+
+  if (provider === 'openrouter') {
+    return {
+      provider: 'openrouter',
+      aiModel: env.OPENROUTER_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b:free',
+      gatewayId: null,
+      loggingDisabled: false,
+    };
+  }
+
+  throw new Error(`Unsupported AI_PROVIDER: ${rawProvider}`);
+}
+
+export function createAiProvider(env: Env): AiProvider {
+  const config = getAiRuntimeConfig(env);
+  if (config.provider === 'openrouter') {
+    if (!env.OPENROUTER_API_KEY) {
+      throw new Error('OPENROUTER_API_KEY is required when AI_PROVIDER is set to openrouter.');
+    }
+    return new OpenRouterAiProvider(env.OPENROUTER_API_KEY, config.aiModel);
+  }
+  return new WorkersAiProvider(env.AI, config.aiModel, config.gatewayId ?? undefined);
 }
