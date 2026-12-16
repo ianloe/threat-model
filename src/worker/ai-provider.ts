@@ -116,7 +116,7 @@ export class OpenRouterAiProvider implements AiProvider {
         max_tokens: 4000,
         temperature: 0.2,
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(90_000),
     };
     const res = doFetch ? await doFetch(url, init) : await fetch(url, init);
 

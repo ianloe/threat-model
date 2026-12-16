@@ -190,6 +190,15 @@ export function registerAiRoutes(app: Hono<{ Bindings: Env }>) {
       aiResult = await provider.analyse(payloadText);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'AI analysis provider failed';
+      if ((err instanceof Error && err.name === 'TimeoutError') || /timed?\s*out|aborted due to timeout/i.test(msg)) {
+        return c.json(
+          {
+            error:
+              'AI analysis timed out while waiting for the model response. Please try again.',
+          },
+          504,
+        );
+      }
       if (/(429|quota|neuron|allocation|rate limit|daily)/i.test(msg)) {
         return c.json(
           {
