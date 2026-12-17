@@ -61,6 +61,34 @@ html.theme-light .bg-rose-600 {
   color: #ffffff !important;
 }
 
+html.theme-light .bg-sky-600\/20,
+html.theme-light .bg-sky-950\/20,
+html.theme-light .bg-sky-950\/30 {
+  background-color: #e0f2fe !important;
+  color: #0c4a6e !important;
+}
+
+html.theme-light .text-sky-200,
+html.theme-light .text-sky-300 {
+  color: #0369a1 !important;
+}
+
+html.theme-light .text-emerald-200,
+html.theme-light .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html.theme-light .text-amber-100,
+html.theme-light .text-amber-200,
+html.theme-light .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html.theme-light .text-rose-200,
+html.theme-light .text-rose-300 {
+  color: #be123c !important;
+}
+
 html.theme-light .react-flow__minimap {
   background-color: #f1f5f9 !important;
 }
