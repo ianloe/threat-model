@@ -125,7 +125,7 @@ export function ScopingWizard({ scope, onChange }: ScopingWizardProps) {
                     onClick={() => toggleArch(arch.id)}
                     className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
                       active
-                        ? 'border-sky-500 bg-sky-600/20 text-sky-200'
+                        ? 'border-sky-600 bg-sky-600 text-white'
                         : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
                     }`}
                   >

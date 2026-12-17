@@ -55,9 +55,18 @@ html.theme-light .border-slate-800\/60 {
   border-color: #cbd5e1 !important;
 }
 
-html.theme-light .bg-sky-600,
-html.theme-light .bg-emerald-600,
+html.theme-light .bg-sky-600 {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+html.theme-light .bg-emerald-600 {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+}
+
 html.theme-light .bg-rose-600 {
+  background-color: #e11d48 !important;
   color: #ffffff !important;
 }
 
